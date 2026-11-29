@@ -1,0 +1,19 @@
+{
+    "image_id": "pcd0100",
+    "image_width": 640,
+    "image_height": 480,
+    "model": "gemini-3.6-flash",
+    "prompt_id": "P4",
+    "trial": 1,
+    "object": "remote control",
+    "grasp": {
+        "x": 281.6,
+        "y": 306.24,
+        "angle_deg": 0.0,
+        "width_px": 39.68,
+        "height_px": 25.0
+    },
+    "height_source": "fixed",
+    "latency_sec": 13.56,
+    "valid": true
+}
