@@ -1,0 +1,8 @@
+Identify the object in this image.
+
+Determine where a top-down parallel-jaw
+robotic gripper should grasp the object
+to achieve a stable grasp.
+
+Describe the grasp location and orientation,
+and explain why the proposed grasp is suitable.
