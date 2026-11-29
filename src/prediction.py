@@ -1,0 +1,178 @@
+import math
+
+from src.parser import (
+    parse_response,
+    validate_prediction
+)
+
+from src.geometry import (
+    normalized_to_pixel,
+    calculate_grasp
+)
+
+
+DEFAULT_GRASP_HEIGHT = 25.0
+
+
+def validate_number(value, name):
+
+    if isinstance(value, bool) or not isinstance(
+        value, (int, float)
+    ):
+        raise ValueError(f"{name} must be numeric")
+
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be finite")
+
+    return float(value)
+
+
+def validate_grasp(grasp, image_width, image_height):
+
+    for key in (
+        "x",
+        "y",
+        "angle_deg",
+        "width_px",
+        "height_px"
+    ):
+        grasp[key] = validate_number(grasp[key], key)
+
+    if not 0 <= grasp["x"] < image_width:
+        raise ValueError("Grasp X is out of bounds")
+
+    if not 0 <= grasp["y"] < image_height:
+        raise ValueError("Grasp Y is out of bounds")
+
+    if not -90 <= grasp["angle_deg"] <= 90:
+        raise ValueError("Grasp angle is out of bounds")
+
+    if grasp["width_px"] <= 0:
+        raise ValueError("Grasp width must be positive")
+
+    if grasp["height_px"] <= 0:
+        raise ValueError("Grasp height must be positive")
+
+    # Normalize parallel-jaw orientation
+    grasp["angle_deg"] = (
+        (grasp["angle_deg"] + 90) % 180 - 90
+    )
+
+    return grasp
+
+
+def standardize_prediction(
+    raw_response,
+    prompt_id,
+    image_width,
+    image_height
+):
+
+    prompt_id = prompt_id.upper()
+
+    if prompt_id == "P1":
+        raise ValueError(
+            "P1 requires separate unstructured output analysis"
+        )
+
+    prediction = parse_response(raw_response)
+
+    source = prediction["grasp"]
+
+    height_source = "predicted"
+    center_error = None
+
+    # P2: Direct pixel geometry
+    if prompt_id == "P2":
+
+        grasp = {
+            "x": source["x"],
+            "y": source["y"],
+            "angle_deg": source["angle_deg"],
+            "width_px": source["width_px"],
+            "height_px": source["height_px"]
+        }
+
+    # P3: Normalized direct geometry
+    elif prompt_id == "P3":
+
+        for key in (
+            "x_norm",
+            "y_norm",
+            "width_norm",
+            "height_norm"
+        ):
+            value = validate_number(source[key], key)
+
+            if not 0 <= value <= 1000:
+                raise ValueError(
+                    f"{key} is out of bounds"
+                )
+
+        grasp = {
+            "x": source["x_norm"] / 1000 * image_width,
+            "y": source["y_norm"] / 1000 * image_height,
+            "angle_deg": source["angle_deg"],
+            "width_px": (
+                source["width_norm"] / 1000 * image_width
+            ),
+            "height_px": (
+                source["height_norm"] / 1000 * image_width
+            )
+        }
+
+    # P4: Normalized contact points
+    elif prompt_id == "P4":
+
+        validate_prediction(prediction)
+
+        contact_1 = normalized_to_pixel(
+            source["contact_1"],
+            image_width,
+            image_height
+        )
+
+        contact_2 = normalized_to_pixel(
+            source["contact_2"],
+            image_width,
+            image_height
+        )
+
+        predicted_center = normalized_to_pixel(
+            source["center"],
+            image_width,
+            image_height
+        )
+
+        grasp = calculate_grasp(
+            contact_1,
+            contact_2
+        )
+
+        grasp["height_px"] = DEFAULT_GRASP_HEIGHT
+
+        height_source = "fixed"
+
+        center_error = math.hypot(
+            predicted_center["x"] - grasp["x"],
+            predicted_center["y"] - grasp["y"]
+        )
+
+    else:
+        raise ValueError(
+            f"Unknown prompt strategy: {prompt_id}"
+        )
+
+    grasp = validate_grasp(
+        grasp,
+        image_width,
+        image_height
+    )
+
+    return {
+        "object": prediction.get("object"),
+        "grasp": grasp,
+        "height_source": height_source,
+        "center_error_px": center_error,
+        "reasoning": prediction.get("reasoning")
+    }
