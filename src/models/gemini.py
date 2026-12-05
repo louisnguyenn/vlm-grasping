@@ -19,6 +19,8 @@ class GeminiVLM(BaseVLM):
             api_key=os.environ["GEMINI_API_KEY"]
         )
 
+        self.model_config = {}
+
     def predict(
         self,
         image: Image.Image,
@@ -34,9 +36,28 @@ class GeminiVLM(BaseVLM):
 
         latency = time.perf_counter() - start_time
 
+        usage = getattr(response, "usage_metadata", None)
+
         return InferenceResult(
             model=self.model,
             raw_response=response.text or "",
-            latency_sec=latency
+            latency_sec=latency,
+
+            input_tokens=getattr(
+                usage, "prompt_token_count", None
+            ),
+
+            output_tokens=getattr(
+                usage, "candidates_token_count", None
+            ),
+
+            thinking_tokens=getattr(
+                usage, "thoughts_token_count", None
+            ),
+
+            total_tokens=getattr(
+                usage, "total_token_count", None
+            ),
+
+            model_config=self.model_config.copy()
         )
-    
