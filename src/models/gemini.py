@@ -36,7 +36,7 @@ class GeminiVLM(BaseVLM):
 
         latency = time.perf_counter() - start_time
 
-        usage = getattr(response, "usage_metadata", None)
+        usage = getattr(response, "usage_metadata", None) # retrieve usage metadata
 
         return InferenceResult(
             model=self.model,
