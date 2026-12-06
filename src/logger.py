@@ -9,14 +9,22 @@ from uuid import uuid4
 class ExperimentLogger:
 
     CSV_FIELDS = [
+        # Experiment identification
         "run_id",
         "timestamp",
+        "experiment_category", # experimental group
+        "prompt_id",
+        "trial",
+
+        # Dataset information
         "image_id",
         "image_width",
         "image_height",
+
+        # Model information
         "model",
-        "prompt_id",
-        "trial",
+
+        # Grasp prediction
         "object",
         "x",
         "y",
@@ -25,7 +33,16 @@ class ExperimentLogger:
         "height_px",
         "height_source",
         "center_error_px",
-        "latency_sec",
+
+        # Computational performance
+        "latency_sec", # time spend in API call
+        "end_to_end_sec", # total processing time
+        "input_tokens", # input token consumption
+        "output_tokens", # output token consumption
+        "thinking_tokens", # internal reasoning tokens
+        "total_tokens", # total token consumption
+
+        # Experimental outcome
         "status",
         "valid",
         "error",
