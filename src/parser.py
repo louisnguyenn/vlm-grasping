@@ -49,3 +49,32 @@ def validate_prediction(prediction):
         raise ValueError("Contact points must be distinct")
 
     return True
+
+def extract_corners(prediction):
+    """Extract four-corner grasp data from a prediction."""
+
+    if not isinstance(prediction, dict):
+        raise ValueError(
+            "Prediction must be a JSON object"
+        )
+
+    grasp = prediction.get("grasp")
+
+    if not isinstance(grasp, dict):
+        raise ValueError(
+            "Prediction must contain a grasp object"
+        )
+
+    corners = grasp.get("corners")
+
+    if not isinstance(corners, list):
+        raise ValueError(
+            "Grasp corners must be a list"
+        )
+
+    if len(corners) != 4:
+        raise ValueError(
+            "Exactly four grasp corners are required"
+        )
+
+    return corners
