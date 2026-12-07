@@ -1,8 +1,20 @@
+import json
+
 from pathlib import Path
 
 
-PROMPT_DIR = Path(__file__).resolve().parents[1] / "prompts"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
+PROMPT_DIR = PROJECT_ROOT / "prompts"
+
+CONFIG_DIR = PROJECT_ROOT / "configs"
+
+MATRIX_PATH = CONFIG_DIR / "prompt_matrix.json"
+
+COMMON_OUTPUT_PATH = PROMPT_DIR / "common_output.txt"
+
+
+# Legacy prompting strategies
 PROMPT_FILES = {
     "P1": "p1_basic.txt",
     "P2": "p2_structured_pixel.txt",
@@ -11,18 +23,135 @@ PROMPT_FILES = {
 }
 
 
-def load_prompt(prompt_id, image_width, image_height):
+LEGACY_OUTPUT_FORMATS = {
+    "P1": "unstructured",
+    "P2": "pixel_geometry",
+    "P3": "normalized_geometry",
+    "P4": "normalized_contacts"
+}
+
+
+def load_prompt_matrix():
+    """Load and validate experimental prompt configurations."""
+
+    matrix = json.loads(
+        MATRIX_PATH.read_text(encoding="utf-8")
+    )
+
+    if not isinstance(matrix, dict):
+        raise ValueError("Prompt matrix must be a dictionary")
+
+    for prompt_id, config in matrix.items():
+
+        if prompt_id != prompt_id.upper():
+            raise ValueError(
+                f"Prompt ID must be uppercase: {prompt_id}"
+            )
+
+        if prompt_id in PROMPT_FILES:
+            raise ValueError(
+                f"Duplicate legacy prompt ID: {prompt_id}"
+            )
+
+        if not isinstance(config, dict):
+            raise ValueError(
+                f"Invalid configuration: {prompt_id}"
+            )
+
+        category = config.get("category")
+
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError(
+                f"Missing category: {prompt_id}"
+            )
+
+        instructions = config.get("instructions")
+
+        if not isinstance(instructions, list) or not instructions:
+            raise ValueError(
+                f"Missing instructions: {prompt_id}"
+            )
+
+        for instruction in instructions:
+
+            if not isinstance(instruction, str):
+                raise ValueError(
+                    f"Invalid instruction: {prompt_id}"
+                )
+
+            if not instruction.strip():
+                raise ValueError(
+                    f"Empty instruction: {prompt_id}"
+                )
+
+        if config.get("output_format") != "four_corners":
+            raise ValueError(
+                f"Unsupported output format: {prompt_id}"
+            )
+
+    return matrix
+
+
+def get_prompt_ids():
+    """Return all supported prompt strategies."""
+
+    matrix = load_prompt_matrix()
+
+    return list(PROMPT_FILES) + list(matrix)
+
+
+def get_prompt_config(prompt_id):
+    """Return metadata for a prompting strategy."""
 
     prompt_id = prompt_id.upper()
 
-    if prompt_id not in PROMPT_FILES:
+    if prompt_id in PROMPT_FILES:
+
+        return {
+            "category": "preliminary",
+            "output_format": LEGACY_OUTPUT_FORMATS[prompt_id]
+        }
+
+    matrix = load_prompt_matrix()
+
+    if prompt_id not in matrix:
         raise ValueError(
             f"Unknown prompt strategy: {prompt_id}"
         )
 
-    path = PROMPT_DIR / PROMPT_FILES[prompt_id]
+    return matrix[prompt_id]
 
-    prompt = path.read_text(encoding="utf-8")
+
+def load_prompt(prompt_id, image_width, image_height):
+    """Construct a complete prompt for VLM inference."""
+
+    prompt_id = prompt_id.upper()
+
+    if prompt_id in PROMPT_FILES:
+
+        # Preserve existing prompting strategies
+        path = PROMPT_DIR / PROMPT_FILES[prompt_id]
+
+        prompt = path.read_text(encoding="utf-8")
+
+    else:
+
+        # Construct configuration-driven prompt
+        config = get_prompt_config(prompt_id)
+
+        instructions = "\n".join(
+            config["instructions"]
+        )
+
+        common_output = COMMON_OUTPUT_PATH.read_text(
+            encoding="utf-8"
+        )
+
+        prompt = (
+            instructions
+            + "\n\n"
+            + common_output
+        )
 
     prompt = prompt.replace(
         "{image_width}", str(image_width)
