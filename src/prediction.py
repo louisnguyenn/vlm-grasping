@@ -2,14 +2,15 @@ import math
 
 from src.parser import (
     parse_response,
-    validate_prediction
+    validate_prediction,
+    extract_corners
 )
 
 from src.geometry import (
     normalized_to_pixel,
-    calculate_grasp
+    calculate_grasp,
+    corners_to_grasp
 )
-
 
 DEFAULT_GRASP_HEIGHT = 25.0
 
@@ -174,5 +175,45 @@ def standardize_prediction(
         "grasp": grasp,
         "height_source": height_source,
         "center_error_px": center_error,
+        "reasoning": prediction.get("reasoning")
+    }
+
+def standardize_corner_prediction(
+    raw_response,
+    image_width,
+    image_height,
+    angle_tolerance_deg=15.0,
+    length_tolerance=0.20
+):
+    """Standardize a four-corner VLM grasp prediction."""
+
+    # Parse the raw model response
+    prediction = parse_response(raw_response)
+
+    # Extract original predicted corners
+    corners = extract_corners(prediction)
+
+    # Validate geometry and derive grasp parameters
+    grasp = corners_to_grasp(
+        corners=corners,
+        image_width=image_width,
+        image_height=image_height,
+        angle_tolerance_deg=angle_tolerance_deg,
+        length_tolerance=length_tolerance
+    )
+
+    # Validate standardized grasp parameters
+    grasp = validate_grasp(
+        grasp,
+        image_width,
+        image_height
+    )
+
+    return {
+        "object": prediction.get("object"),
+        "grasp": grasp,
+        "corners": corners,
+        "height_source": "derived",
+        "center_error_px": None,
         "reasoning": prediction.get("reasoning")
     }
