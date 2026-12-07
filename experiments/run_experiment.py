@@ -14,8 +14,17 @@ from PIL import Image
 from src.dataset import CornellDataset
 from src.logger import ExperimentLogger
 from src.models.gemini import GeminiVLM
-from src.prompts import load_prompt, PROMPT_FILES
-from src.prediction import standardize_prediction
+
+from src.prompts import (
+    load_prompt,
+    get_prompt_ids,
+    get_prompt_config
+)
+
+from src.prediction import (
+    standardize_prediction,
+    standardize_corner_prediction
+)
 
 
 def parse_args():
@@ -38,7 +47,7 @@ def parse_args():
         "--prompts",
         nargs="+",
         type=str.upper,
-        choices=list(PROMPT_FILES),
+        choices=get_prompt_ids(),
         default=["P1", "P2", "P3", "P4"]
     )
 
@@ -140,12 +149,18 @@ def save_json(path, data):
     )
 
 
+
 def run_trial(model, sample, prompt_id, trial):
 
     start_time = time.perf_counter()
 
+    prompt_config = get_prompt_config(prompt_id)
+
+    output_format = prompt_config["output_format"]
+
     record = {
-        "experiment_category": "preliminary",
+        "experiment_category": prompt_config["category"],
+        "output_format": output_format,
         "image_id": sample["image_id"],
         "image_width": None,
         "image_height": None,
@@ -157,6 +172,7 @@ def run_trial(model, sample, prompt_id, trial):
         "raw_response": None,
         "object": None,
         "grasp": None,
+        "corners": None,
         "height_source": None,
         "center_error_px": None,
         "reasoning": None,
@@ -202,18 +218,28 @@ def run_trial(model, sample, prompt_id, trial):
             record["valid"] = False
             record["error"] = "Empty model response"
 
-        elif prompt_id == "P1":
+        elif output_format == "unstructured":
 
             record["status"] = "unstructured"
 
         else:
 
-            prediction = standardize_prediction(
-                raw_response=result.raw_response,
-                prompt_id=prompt_id,
-                image_width=image.width,
-                image_height=image.height
-            )
+            if output_format == "four_corners":
+
+                prediction = standardize_corner_prediction(
+                    raw_response=result.raw_response,
+                    image_width=image.width,
+                    image_height=image.height
+                )
+
+            else:
+
+                prediction = standardize_prediction(
+                    raw_response=result.raw_response,
+                    prompt_id=prompt_id,
+                    image_width=image.width,
+                    image_height=image.height
+                )
 
             record.update(prediction)
 
@@ -366,7 +392,18 @@ def main():
                 "trial": trial
             }
             for sample, prompt_id, trial in schedule
-        ]
+        ],
+
+        "prompt_configs": {
+        prompt_id: get_prompt_config(prompt_id)
+        for prompt_id in args.prompts
+        },
+
+        "geometry_validation": {
+            "angle_tolerance_deg": 15.0,
+            "length_tolerance": 0.20,
+            "jaw_edges": [[1, 2], [3, 4]]
+        },
     }
 
     save_json(
