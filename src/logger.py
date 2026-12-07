@@ -13,6 +13,7 @@ class ExperimentLogger:
         "run_id",
         "timestamp",
         "experiment_category", # experimental group
+        "output_format",
         "prompt_id",
         "trial",
 
