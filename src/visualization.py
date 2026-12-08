@@ -1,0 +1,258 @@
+import math
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from matplotlib.patches import Polygon
+
+from src.geometry import grasp_to_corners
+
+
+GROUND_TRUTH_COLOR = "#22c55e"
+PREDICTION_COLOR = "#3b82f6"
+CENTER_COLOR = "#ef4444"
+CLOSING_AXIS_COLOR = "#f59e0b"
+
+
+def draw_grasp(
+    ax,
+    corners,
+    color=PREDICTION_COLOR,
+    linewidth=2.0,
+    alpha=1.0,
+    linestyle="-",
+    show_jaws=True,
+    show_center=True,
+    show_closing_axis=True,
+    label=None
+):
+    """Draw a four-corner grasp on a Matplotlib axes."""
+
+    if len(corners) != 4:
+        raise ValueError("Exactly four corners are required")
+
+    points = np.array([
+        [point["x"], point["y"]]
+        for point in corners
+    ], dtype=float)
+
+    if not np.isfinite(points).all():
+        raise ValueError("Coordinates must be finite")
+
+    # Draw the complete grasp rectangle.
+
+    polygon = Polygon(
+        points,
+        closed=True,
+        fill=False,
+        edgecolor=color,
+        linewidth=linewidth,
+        linestyle=linestyle,
+        alpha=alpha,
+        label=label
+    )
+
+    ax.add_patch(polygon)
+
+    # Calculate the geometric center.
+
+    center = points.mean(axis=0)
+
+    # Calculate the midpoint of each opposing jaw.
+
+    jaw_1 = (points[0] + points[1]) / 2
+    jaw_2 = (points[2] + points[3]) / 2
+
+    # Draw the opposing gripper jaws.
+
+    if show_jaws:
+
+        for first, second in ((0, 1), (2, 3)):
+
+            ax.plot(
+                points[[first, second], 0],
+                points[[first, second], 1],
+                color=color,
+                linewidth=linewidth * 2,
+                alpha=alpha,
+                solid_capstyle="round"
+            )
+
+    # Draw the grasp center.
+
+    if show_center:
+
+        ax.scatter(
+            center[0],
+            center[1],
+            color=CENTER_COLOR,
+            s=20,
+            alpha=alpha,
+            zorder=5
+        )
+
+    # Draw the gripper closing axis.
+
+    if show_closing_axis:
+
+        ax.plot(
+            [jaw_1[0], jaw_2[0]],
+            [jaw_1[1], jaw_2[1]],
+            color=CLOSING_AXIS_COLOR,
+            linewidth=1.5,
+            linestyle="--",
+            alpha=alpha
+        )
+
+    return polygon
+
+
+def draw_ground_truth(ax, rectangles):
+    """Draw all positive ground-truth rectangles."""
+
+    for index, corners in enumerate(rectangles):
+
+        draw_grasp(
+            ax=ax,
+            corners=corners,
+            color=GROUND_TRUTH_COLOR,
+            linewidth=1.5,
+            alpha=0.7,
+            linestyle="--",
+            show_jaws=False,
+            show_center=False,
+            show_closing_axis=False,
+            label="Ground truth" if index == 0 else None
+        )
+
+
+def draw_prediction(ax, record):
+    """Draw a valid standardized model prediction."""
+
+    if record.get("valid") is not True:
+        return False
+
+    corners = record.get("corners")
+
+    # Preserve the original predicted corners whenever
+    # the model directly generated a rectangle.
+
+    if corners is None:
+
+        grasp = record.get("grasp")
+
+        if grasp is None:
+            return False
+
+        corners = grasp_to_corners(grasp)
+
+    draw_grasp(
+        ax=ax,
+        corners=corners,
+        color=PREDICTION_COLOR,
+        linewidth=2.0,
+        label="VLM prediction"
+    )
+
+    return True
+
+
+def plot_prediction(
+    ax,
+    image,
+    record,
+    ground_truth=None,
+    show_ground_truth=True
+):
+    """Display an image with a model prediction."""
+
+    image = np.asarray(image)
+
+    height, width = image.shape[:2]
+
+    ax.imshow(
+        image,
+        origin="upper",
+        extent=(0, width, height, 0)
+    )
+
+    if show_ground_truth and ground_truth:
+
+        draw_ground_truth(
+            ax,
+            ground_truth
+        )
+
+    drawn = draw_prediction(
+        ax,
+        record
+    )
+
+    prompt_id = record.get("prompt_id", "Unknown")
+    status = record.get("status", "Unknown")
+
+    title_lines = [
+        f"{prompt_id} | {status}"
+    ]
+
+    latency = record.get("latency_sec")
+    tokens = record.get("total_tokens")
+
+    metadata = []
+
+    if latency is not None:
+        metadata.append(f"{latency:.2f} s")
+
+    if tokens is not None:
+        metadata.append(f"{tokens:,} tokens")
+
+    if metadata:
+        title_lines.append(" | ".join(metadata))
+
+    ax.set_title(
+        "\n".join(title_lines),
+        fontsize=10
+    )
+
+    if not drawn:
+
+        error = record.get("error")
+
+        if not error:
+            error = "No valid grasp available"
+
+        ax.text(
+            0.5,
+            0.05,
+            error,
+            transform=ax.transAxes,
+            horizontalalignment="center",
+            verticalalignment="bottom",
+            color="white",
+            fontsize=8,
+            wrap=True,
+            bbox={
+                "facecolor": "#b91c1c",
+                "alpha": 0.85,
+                "pad": 5
+            }
+        )
+
+    ax.set_xlim(0, width)
+    ax.set_ylim(height, 0)
+
+    ax.set_aspect("equal")
+    ax.set_axis_off()
+
+    handles, labels = ax.get_legend_handles_labels()
+
+    if handles:
+
+        ax.legend(
+            handles,
+            labels,
+            loc="upper right",
+            fontsize=8
+        )
+
+    return ax
