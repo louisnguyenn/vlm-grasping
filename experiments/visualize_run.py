@@ -1,0 +1,284 @@
+import argparse
+import json
+import math
+
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+
+from PIL import Image
+
+from src.dataset import CornellDataset
+from src.annotations import load_cornell_annotations
+from src.visualization import plot_prediction
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Visualize completed VLM grasping experiments"
+    )
+
+    parser.add_argument(
+        "--run-dir",
+        required=True,
+        type=Path
+    )
+
+    parser.add_argument(
+        "--image-ids",
+        nargs="+",
+        default=None
+    )
+
+    parser.add_argument(
+        "--prompts",
+        nargs="+",
+        type=str.upper,
+        default=None
+    )
+
+    parser.add_argument(
+        "--columns",
+        type=int,
+        default=2
+    )
+
+    parser.add_argument(
+        "--hide-ground-truth",
+        action="store_true"
+    )
+
+    args = parser.parse_args()
+
+    if args.columns < 1:
+        parser.error("--columns must be positive")
+
+    return args
+
+
+def load_run(run_dir):
+    """Load configuration and prediction records."""
+
+    run_dir = Path(run_dir)
+
+    with (run_dir / "config.json").open(
+        encoding="utf-8"
+    ) as file:
+
+        config = json.load(file)
+
+    with (run_dir / "predictions.jsonl").open(
+        encoding="utf-8"
+    ) as file:
+
+        records = [
+            json.loads(line)
+            for line in file
+            if line.strip()
+        ]
+
+    return config, records
+
+
+def group_predictions(
+    records,
+    image_ids=None,
+    prompt_ids=None
+):
+    """Group predictions by image ID and trial."""
+
+    groups = defaultdict(list)
+
+    for record in records:
+
+        image_id = record["image_id"]
+        prompt_id = record["prompt_id"]
+        trial = record["trial"]
+
+        if image_ids is not None:
+            if image_id not in image_ids:
+                continue
+
+        if prompt_ids is not None:
+            if prompt_id not in prompt_ids:
+                continue
+
+        key = (image_id, trial)
+
+        groups[key].append(record)
+
+    for group in groups.values():
+
+        group.sort(
+            key=lambda record: record["prompt_id"]
+        )
+
+    return dict(groups)
+
+
+def create_comparison(
+    image,
+    records,
+    ground_truth,
+    output_path,
+    columns=2,
+    show_ground_truth=True
+):
+    """Create and save a grasp comparison figure."""
+
+    if not records:
+        raise ValueError("No predictions to visualize")
+
+    if columns < 1:
+        raise ValueError("Columns must be positive")
+
+    columns = min(columns, len(records))
+
+    rows = math.ceil(
+        len(records) / columns
+    )
+
+    fig, axes = plt.subplots(
+        rows,
+        columns,
+        figsize=(6 * columns, 5 * rows),
+        squeeze=False
+    )
+
+    try:
+
+        axes = axes.flatten()
+
+        for ax, record in zip(axes, records):
+
+            plot_prediction(
+                ax=ax,
+                image=image,
+                record=record,
+                ground_truth=ground_truth,
+                show_ground_truth=show_ground_truth
+            )
+
+        # Hide unused plotting areas.
+
+        for ax in axes[len(records):]:
+
+            ax.set_visible(False)
+
+        image_id = records[0]["image_id"]
+        trial = records[0]["trial"]
+        model = records[0]["model"]
+
+        fig.suptitle(
+            f"{image_id} | Trial {trial} | {model}",
+            fontsize=14
+        )
+
+        fig.tight_layout(
+            rect=(0, 0, 1, 0.96)
+        )
+
+        output_path = Path(output_path)
+
+        output_path.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        fig.savefig(
+            output_path,
+            dpi=200,
+            bbox_inches="tight"
+        )
+
+    finally:
+
+        plt.close(fig)
+
+    return output_path
+
+
+def main():
+
+    args = parse_args()
+
+    config, records = load_run(
+        args.run_dir
+    )
+
+    dataset = CornellDataset(
+        config["dataset"]
+    )
+
+    sample_lookup = {
+        sample["image_id"]: sample
+        for sample in dataset.samples
+    }
+
+    groups = group_predictions(
+        records=records,
+        image_ids=args.image_ids,
+        prompt_ids=args.prompts
+    )
+
+    if not groups:
+        raise ValueError(
+            "No predictions match the selected filters"
+        )
+
+    output_dir = (
+        args.run_dir / "visualizations"
+    )
+
+    print(f"Run: {config['run_id']}")
+    print(f"Comparison figures: {len(groups)}")
+
+    for (image_id, trial), group in sorted(
+        groups.items()
+    ):
+
+        if image_id not in sample_lookup:
+            raise ValueError(
+                f"Dataset image not found: {image_id}"
+            )
+
+        sample = sample_lookup[image_id]
+
+        with Image.open(
+            sample["image_path"]
+        ) as source:
+
+            image = source.convert("RGB")
+
+        ground_truth = load_cornell_annotations(
+            sample["annotation_path"]
+        )
+
+        output_path = (
+            output_dir
+            / f"{image_id}_trial_{trial:02d}.png"
+        )
+
+        create_comparison(
+            image=image,
+            records=group,
+            ground_truth=ground_truth,
+            output_path=output_path,
+            columns=args.columns,
+            show_ground_truth=(
+                not args.hide_ground_truth
+            )
+        )
+
+        print(f"Saved: {output_path}")
+
+    print("\nVisualization complete.")
+
+
+if __name__ == "__main__":
+    main()
