@@ -12,6 +12,7 @@ GROUND_TRUTH_COLOR = "#22c55e"
 PREDICTION_COLOR = "#3b82f6"
 CENTER_COLOR = "#ef4444"
 CLOSING_AXIS_COLOR = "#f59e0b"
+DUPLICATE_COLOR = "#f97316"
 
 
 def draw_grasp(
@@ -437,3 +438,44 @@ def plot_multi_grasp_prediction(
         )
 
     return ax
+
+def build_grasp_style_lookup(record):
+    """Map original grasp IDs to diversity visualization styles."""
+
+    styles = {}
+
+    diversity = record.get("diversity") or {}
+
+    for group in diversity.get("groups", []):
+
+        representative_id = group["representative_id"]
+
+        styles[representative_id] = {
+            "classification": "representative",
+            "color": PREDICTION_COLOR,
+            "linestyle": "-",
+            "representative_id": representative_id,
+            "member_ids": group["member_ids"]
+        }
+
+        for duplicate in group["duplicates"]:
+
+            grasp_id = duplicate["grasp_id"]
+
+            classification = duplicate["classification"]
+
+            linestyle = (
+                ":"
+                if classification == "exact_duplicate"
+                else "--"
+            )
+
+            styles[grasp_id] = {
+                "classification": classification,
+                "color": DUPLICATE_COLOR,
+                "linestyle": linestyle,
+                "representative_id": representative_id,
+                "member_ids": group["member_ids"]
+            }
+
+    return styles
