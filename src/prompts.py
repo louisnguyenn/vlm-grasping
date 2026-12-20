@@ -31,6 +31,31 @@ LEGACY_OUTPUT_FORMATS = {
 }
 
 
+OBJECT_NAMES = {
+    "cup": "cup",
+    "mango": "mango",
+    "scissor": "pair of scissors",
+    "spatula": "spatula"
+}
+
+
+def normalize_object_name(object_name):
+    """Convert a dataset label into natural language."""
+
+    if not isinstance(object_name, str):
+        raise ValueError("Object name must be a string")
+
+    object_name = object_name.strip().lower()
+
+    if not object_name:
+        raise ValueError("Object name cannot be empty")
+
+    return OBJECT_NAMES.get(
+        object_name,
+        object_name.replace("_", " ")
+    )
+
+
 def load_prompt_matrix():
     """Load and validate experimental prompt configurations."""
 
@@ -89,6 +114,14 @@ def load_prompt_matrix():
                 f"Unsupported output format: {prompt_id}"
             )
 
+        if not any(
+            "{object_name}" in instruction
+            for instruction in instructions
+        ):
+            raise ValueError(
+                f"Missing object placeholder: {prompt_id}"
+            )
+
     return matrix
 
 
@@ -122,25 +155,42 @@ def get_prompt_config(prompt_id):
     return matrix[prompt_id]
 
 
-def load_prompt(prompt_id, image_width, image_height):
+def load_prompt(
+    prompt_id,
+    image_width,
+    image_height,
+    object_name=None
+):
     """Construct a complete prompt for VLM inference."""
 
     prompt_id = prompt_id.upper()
 
     if prompt_id in PROMPT_FILES:
 
-        # Preserve existing prompting strategies
         path = PROMPT_DIR / PROMPT_FILES[prompt_id]
 
         prompt = path.read_text(encoding="utf-8")
 
     else:
 
-        # Construct configuration-driven prompt
         config = get_prompt_config(prompt_id)
 
         instructions = "\n".join(
             config["instructions"]
+        )
+
+        if object_name is None:
+            raise ValueError(
+                f"{prompt_id} requires an object name"
+            )
+
+        object_name = normalize_object_name(
+            object_name
+        )
+
+        instructions = instructions.replace(
+            "{object_name}",
+            object_name
         )
 
         common_output = COMMON_OUTPUT_PATH.read_text(
