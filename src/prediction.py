@@ -235,3 +235,135 @@ def standardize_corner_prediction(
         length_tolerance=length_tolerance
     )
 
+
+def standardize_multi_grasp_prediction(
+    raw_response,
+    image_width,
+    image_height,
+    requested_grasp_count,
+    angle_tolerance_deg=15.0,
+    length_tolerance=0.20
+):
+    """Parse and independently validate multiple grasps."""
+
+    requested_grasp_count = validate_grasp_count(
+        requested_grasp_count
+    )
+
+    if image_width <= 0 or image_height <= 0:
+        raise ValueError("Invalid image dimensions")
+
+    if not 0 <= angle_tolerance_deg < 90:
+        raise ValueError("Invalid angle tolerance")
+
+    if not 0 <= length_tolerance < 1:
+        raise ValueError("Invalid length tolerance")
+
+    prediction = parse_response(raw_response)
+
+    candidates = extract_grasps(prediction)
+
+    results = []
+
+    for grasp_id, candidate in enumerate(
+        candidates,
+        start=1
+    ):
+
+        result = {
+            "grasp_id": grasp_id,
+            "valid": False,
+            "grasp": None,
+            "corners": None,
+            "raw_candidate": candidate,
+            "error": None
+        }
+
+        try:
+
+            candidate_prediction = {
+                "object": prediction.get("object"),
+                "grasp": candidate
+            }
+
+            standardized = standardize_corner_data(
+                prediction=candidate_prediction,
+                image_width=image_width,
+                image_height=image_height,
+                angle_tolerance_deg=angle_tolerance_deg,
+                length_tolerance=length_tolerance
+            )
+
+            result["valid"] = True
+
+            result["grasp"] = standardized["grasp"]
+
+            result["corners"] = standardized["corners"]
+
+        except ValueError as error:
+
+            result["error"] = str(error)
+
+        results.append(result)
+
+    returned_count = len(results)
+
+    valid_count = sum(
+        result["valid"]
+        for result in results
+    )
+
+    invalid_count = returned_count - valid_count
+
+    count_compliant = (
+        returned_count == requested_grasp_count
+    )
+
+    if returned_count == 0:
+
+        status = "empty_prediction"
+
+    elif valid_count == 0:
+
+        status = "invalid_prediction"
+
+    elif valid_count < returned_count:
+
+        status = "partially_valid"
+
+    elif not count_compliant:
+
+        status = "count_mismatch"
+
+    else:
+
+        status = "success"
+
+    structural_validity = (
+        valid_count / returned_count
+        if returned_count > 0
+        else None
+    )
+
+    return {
+        "object": prediction.get("object"),
+        "requested_grasp_count": requested_grasp_count,
+        "returned_grasp_count": returned_count,
+        "valid_grasp_count": valid_count,
+        "invalid_grasp_count": invalid_count,
+        "count_compliant": count_compliant,
+        "missing_grasp_count": max(
+            0,
+            requested_grasp_count - returned_count
+        ),
+        "excess_grasp_count": max(
+            0,
+            returned_count - requested_grasp_count
+        ),
+        "structural_validity": structural_validity,
+        "valid_grasp_yield": (
+            valid_count / requested_grasp_count
+        ),
+        "status": status,
+        "grasps": results
+    }
