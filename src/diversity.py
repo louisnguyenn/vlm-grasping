@@ -474,3 +474,67 @@ def analyze_grasp_diversity(
 
         "pairwise_comparisons": comparisons
     }
+
+def analyze_prediction_diversity(
+    candidates,
+    thresholds=None
+):
+    """Analyze valid candidates while preserving original grasp IDs."""
+
+    valid_candidates = [
+        candidate
+        for candidate in candidates
+        if candidate["valid"] is True
+    ]
+
+    grasps = [
+        candidate["grasp"]
+        for candidate in valid_candidates
+    ]
+
+    id_map = {
+        local_id: candidate["grasp_id"]
+        for local_id, candidate in enumerate(
+            valid_candidates,
+            start=1
+        )
+    }
+
+    result = analyze_grasp_diversity(
+        grasps,
+        thresholds
+    )
+
+    for comparison in result["pairwise_comparisons"]:
+
+        comparison["grasp_id_a"] = id_map[
+            comparison["grasp_id_a"]
+        ]
+
+        comparison["grasp_id_b"] = id_map[
+            comparison["grasp_id_b"]
+        ]
+
+    for group in result["groups"]:
+
+        group["representative_id"] = id_map[
+            group["representative_id"]
+        ]
+
+        group["member_ids"] = [
+            id_map[local_id]
+            for local_id in group["member_ids"]
+        ]
+
+        for duplicate in group["duplicates"]:
+
+            duplicate["grasp_id"] = id_map[
+                duplicate["grasp_id"]
+            ]
+
+    result["valid_grasp_ids"] = [
+        candidate["grasp_id"]
+        for candidate in valid_candidates
+    ]
+
+    return result
