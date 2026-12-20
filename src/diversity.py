@@ -1,7 +1,9 @@
 import math
 
 from src.geometry import angular_error
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
+from itertools import combinations
+from statistics import mean
 
 
 def validate_grasp_parameters(grasp):
@@ -236,4 +238,239 @@ def classify_grasp_pair(
             "near_duplicate"
         ),
         "differences": differences
+    }
+
+def calculate_pairwise_comparisons(
+    grasps,
+    thresholds=None
+):
+    """Compare every unique pair of grasps."""
+
+    if thresholds is None:
+        thresholds = DuplicateThresholds()
+
+    if not isinstance(thresholds, DuplicateThresholds):
+        raise ValueError(
+            "thresholds must be DuplicateThresholds"
+        )
+
+    for grasp in grasps:
+        validate_grasp_parameters(grasp)
+
+    comparisons = []
+
+    indexed_grasps = enumerate(
+        grasps,
+        start=1
+    )
+
+    for first, second in combinations(
+        indexed_grasps,
+        2
+    ):
+
+        grasp_id_a, grasp_a = first
+        grasp_id_b, grasp_b = second
+
+        comparison = classify_grasp_pair(
+            grasp_a,
+            grasp_b,
+            thresholds
+        )
+
+        comparisons.append({
+            "grasp_id_a": grasp_id_a,
+            "grasp_id_b": grasp_id_b,
+            **comparison
+        })
+
+    return comparisons
+
+def group_duplicate_grasps(
+    grasps,
+    thresholds=None
+):
+    """Group grasps using greedy representative selection."""
+
+    if thresholds is None:
+        thresholds = DuplicateThresholds()
+
+    if not isinstance(thresholds, DuplicateThresholds):
+        raise ValueError(
+            "thresholds must be DuplicateThresholds"
+        )
+
+    groups = []
+
+    for grasp_id, grasp in enumerate(
+        grasps,
+        start=1
+    ):
+
+        validate_grasp_parameters(grasp)
+
+        matched_group = None
+
+        for group in groups:
+
+            comparison = classify_grasp_pair(
+                group["representative_grasp"],
+                grasp,
+                thresholds
+            )
+
+            if comparison["is_duplicate"]:
+
+                matched_group = group
+
+                break
+
+        if matched_group is None:
+
+            groups.append({
+                "representative_id": grasp_id,
+                "representative_grasp": grasp,
+                "member_ids": [grasp_id],
+                "duplicates": []
+            })
+
+        else:
+
+            matched_group["member_ids"].append(
+                grasp_id
+            )
+
+            matched_group["duplicates"].append({
+                "grasp_id": grasp_id,
+                "classification": (
+                    comparison["classification"]
+                ),
+                "differences": (
+                    comparison["differences"]
+                )
+            })
+
+    return groups
+
+def analyze_grasp_diversity(
+    grasps,
+    thresholds=None
+):
+    """Calculate aggregate diversity metrics."""
+
+    if thresholds is None:
+        thresholds = DuplicateThresholds()
+
+    if not isinstance(thresholds, DuplicateThresholds):
+        raise ValueError(
+            "thresholds must be DuplicateThresholds"
+        )
+
+    grasps = list(grasps)
+
+    comparisons = calculate_pairwise_comparisons(
+        grasps,
+        thresholds
+    )
+
+    groups = group_duplicate_grasps(
+        grasps,
+        thresholds
+    )
+
+    grasp_count = len(grasps)
+
+    unique_count = len(groups)
+
+    duplicate_count = (
+        grasp_count - unique_count
+    )
+
+    pairwise_count = len(comparisons)
+
+    exact_duplicate_pairs = sum(
+        comparison["classification"]
+        == "exact_duplicate"
+        for comparison in comparisons
+    )
+
+    near_duplicate_pairs = sum(
+        comparison["classification"]
+        == "near_duplicate"
+        for comparison in comparisons
+    )
+
+    duplicate_pair_count = (
+        exact_duplicate_pairs
+        + near_duplicate_pairs
+    )
+
+    metric_names = (
+        "center_distance_px",
+        "angular_difference_deg",
+        "relative_width_difference",
+        "relative_height_difference"
+    )
+
+    mean_differences = {}
+
+    for metric in metric_names:
+
+        mean_differences[metric] = (
+            mean(
+                comparison["differences"][metric]
+                for comparison in comparisons
+            )
+            if comparisons
+            else None
+        )
+
+    return {
+        "thresholds": asdict(thresholds),
+
+        "valid_grasp_count": grasp_count,
+
+        "unique_grasp_count": unique_count,
+
+        "duplicate_grasp_count": duplicate_count,
+
+        "duplicate_rate": (
+            duplicate_count / grasp_count
+            if grasp_count > 0
+            else None
+        ),
+
+        "unique_grasp_rate": (
+            unique_count / grasp_count
+            if grasp_count > 0
+            else None
+        ),
+
+        "pairwise_comparison_count": pairwise_count,
+
+        "exact_duplicate_pair_count": (
+            exact_duplicate_pairs
+        ),
+
+        "near_duplicate_pair_count": (
+            near_duplicate_pairs
+        ),
+
+        "duplicate_pair_count": (
+            duplicate_pair_count
+        ),
+
+        "duplicate_pair_rate": (
+            duplicate_pair_count / pairwise_count
+            if pairwise_count > 0
+            else None
+        ),
+
+        "mean_pairwise_differences": (
+            mean_differences
+        ),
+
+        "groups": groups,
+
+        "pairwise_comparisons": comparisons
     }
