@@ -256,3 +256,44 @@ def plot_prediction(
         )
 
     return ax
+
+def draw_grasp_label(
+    ax,
+    corners,
+    grasp_id,
+    color=PREDICTION_COLOR,
+    offset_px=8
+):
+    """Draw an identification label above a grasp."""
+
+    points = np.array([
+        [point["x"], point["y"]]
+        for point in corners
+    ], dtype=float)
+
+    center_x = points[:, 0].mean()
+
+    top_y = points[:, 1].min()
+
+    label_x = center_x
+    label_y = max(0, top_y - offset_px)
+
+    text = ax.text(
+        label_x,
+        label_y,
+        f"G{grasp_id}",
+        color="white",
+        fontsize=8,
+        fontweight="bold",
+        horizontalalignment="center",
+        verticalalignment="bottom",
+        zorder=10,
+        bbox={
+            "facecolor": color,
+            "edgecolor": "none",
+            "alpha": 0.9,
+            "pad": 2
+        }
+    )
+
+    return text
