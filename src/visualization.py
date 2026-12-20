@@ -297,3 +297,56 @@ def draw_grasp_label(
     )
 
     return text
+
+def draw_multi_grasp_prediction(
+    ax,
+    record,
+    show_labels=True
+):
+    """Draw all valid grasps from a multi-grasp prediction."""
+
+    drawn_ids = []
+
+    candidates = record.get("grasps", [])
+
+    for candidate in candidates:
+
+        if candidate.get("valid") is not True:
+            continue
+
+        corners = candidate.get("corners")
+
+        if corners is None:
+
+            grasp = candidate.get("grasp")
+
+            if grasp is None:
+                continue
+
+            corners = grasp_to_corners(grasp)
+
+        grasp_id = candidate["grasp_id"]
+
+        draw_grasp(
+            ax=ax,
+            corners=corners,
+            color=PREDICTION_COLOR,
+            linewidth=2.0,
+            label=(
+                "VLM prediction"
+                if not drawn_ids
+                else None
+            )
+        )
+
+        if show_labels:
+
+            draw_grasp_label(
+                ax=ax,
+                corners=corners,
+                grasp_id=grasp_id
+            )
+
+        drawn_ids.append(grasp_id)
+
+    return drawn_ids
