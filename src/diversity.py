@@ -1,6 +1,7 @@
 import math
 
 from src.geometry import angular_error
+from dataclasses import dataclass
 
 
 def validate_grasp_parameters(grasp):
@@ -109,4 +110,130 @@ def compare_grasps(grasp_a, grasp_b):
             grasp_a["height_px"],
             grasp_b["height_px"]
         )
+    }
+
+@dataclass(frozen=True)
+class DuplicateThresholds:
+    """Configurable thresholds for grasp duplicate detection."""
+
+    center_distance_px: float = 5.0
+    angular_difference_deg: float = 5.0
+    relative_width_difference: float = 0.10
+    relative_height_difference: float = 0.10
+
+    def __post_init__(self):
+
+        limits = {
+            "center_distance_px": (
+                self.center_distance_px,
+                None
+            ),
+            "angular_difference_deg": (
+                self.angular_difference_deg,
+                90.0
+            ),
+            "relative_width_difference": (
+                self.relative_width_difference,
+                1.0
+            ),
+            "relative_height_difference": (
+                self.relative_height_difference,
+                1.0
+            )
+        }
+
+        for name, (value, upper_limit) in limits.items():
+
+            if isinstance(value, bool) or not isinstance(
+                value, (int, float)
+            ):
+                raise ValueError(
+                    f"{name} must be numeric"
+                )
+
+            if not math.isfinite(value):
+                raise ValueError(
+                    f"{name} must be finite"
+                )
+
+            if value < 0:
+                raise ValueError(
+                    f"{name} must be non-negative"
+                )
+
+            if upper_limit is not None:
+
+                if value > upper_limit:
+
+                    raise ValueError(
+                        f"{name} exceeds its upper limit"
+                    )
+
+def classify_grasp_pair(
+    grasp_a,
+    grasp_b,
+    thresholds=None
+):
+    """Classify two grasps using geometric similarity."""
+
+    if thresholds is None:
+
+        thresholds = DuplicateThresholds()
+
+    if not isinstance(thresholds, DuplicateThresholds):
+
+        raise ValueError(
+            "thresholds must be DuplicateThresholds"
+        )
+
+    differences = compare_grasps(
+        grasp_a,
+        grasp_b
+    )
+
+    exact_duplicate = all(
+        math.isclose(
+            value,
+            0.0,
+            rel_tol=0.0,
+            abs_tol=1e-9
+        )
+        for value in differences.values()
+    )
+
+    if exact_duplicate:
+
+        classification = "exact_duplicate"
+
+    else:
+
+        near_duplicate = all([
+            differences["center_distance_px"]
+            <= thresholds.center_distance_px,
+
+            differences["angular_difference_deg"]
+            <= thresholds.angular_difference_deg,
+
+            differences["relative_width_difference"]
+            <= thresholds.relative_width_difference,
+
+            differences["relative_height_difference"]
+            <= thresholds.relative_height_difference
+        ])
+
+        if near_duplicate:
+
+            classification = "near_duplicate"
+
+        else:
+
+            classification = "distinct"
+
+    return {
+        "classification": classification,
+        "is_duplicate": classification in (
+            "exact_duplicate",
+            "near_duplicate"
+        ),
+        "differences": differences
     }
