@@ -2,34 +2,34 @@
     "SP01": {
         "category": "cumulative",
         "instructions": [
-            "Generate grasp."
+            "Generate a grasp for the {object_name}."
         ],
         "output_format": "four_corners"
     },
     "SP02": {
         "category": "cumulative",
         "instructions": [
-            "Generate grasp.",
-            "Estimate the pixel point of the gravitational center of the spoon."
+            "Generate a grasp for the {object_name}.",
+            "Estimate the pixel point of the gravitational center of the {object_name}."
         ],
         "output_format": "four_corners"
     },
     "SP03": {
         "category": "cumulative",
         "instructions": [
-            "Generate grasp.",
-            "Estimate the pixel point of the gravitational center of the spoon.",
-            "Identify contact points for the spoon."
+            "Generate a grasp for the {object_name}.",
+            "Estimate the pixel point of the gravitational center of the {object_name}.",
+            "Identify contact points for the {object_name}."
         ],
         "output_format": "four_corners"
     },
     "SP04": {
         "category": "cumulative",
         "instructions": [
-            "Generate grasp.",
-            "Estimate the pixel point of the gravitational center of the spoon.",
-            "Identify contact points for the spoon.",
-            "Generate grasp on the handle of the spoon."
+            "Generate a grasp for the {object_name}.",
+            "Estimate the pixel point of the gravitational center of the {object_name}.",
+            "Identify contact points for the {object_name}.",
+            "Identify a graspable region of the {object_name}."
         ],
         "output_format": "four_corners"
     }
