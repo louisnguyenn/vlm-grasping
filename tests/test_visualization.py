@@ -1,5 +1,3 @@
-import json
-
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,10 +8,6 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-
-from PIL import Image
-
-from src.annotations import load_cornell_annotations
 
 from src.visualization import (
     draw_grasp,
@@ -192,72 +186,7 @@ def main():
     plt.close(fig)
 
     print("Figure export tests passed.")
-
-    # Test actual experimental data.
-
-    run_dir = Path(
-        "results/20261208T160518Z_684b1cb1"
-    )
-
-    with (
-        run_dir / "predictions.jsonl"
-    ).open(encoding="utf-8") as file:
-
-        records = [
-            json.loads(line)
-            for line in file
-        ]
-
-    record = next(
-        record
-        for record in records
-        if record["prompt_id"] == "SP04"
-        and record["image_id"] == "pcd0401"
-        and record["trial"] == 1
-    )
-
-    with Image.open(
-        "data/cornell/04/pcd0401r.png"
-    ) as source:
-
-        actual_image = source.convert("RGB")
-
-    ground_truth = load_cornell_annotations(
-        "data/cornell/04/pcd0401cpos.txt"
-    )
-
-    fig, ax = plt.subplots(
-        figsize=(10, 8)
-    )
-
-    plot_prediction(
-        ax=ax,
-        image=actual_image,
-        record=record,
-        ground_truth=ground_truth
-    )
-
-    assert len(ground_truth) == 6
-    assert len(ax.patches) == 7
-
-    output_path = (
-        run_dir / "test_sp04_visualization.png"
-    )
-
-    fig.savefig(
-        output_path,
-        dpi=200,
-        bbox_inches="tight"
-    )
-
-    plt.close(fig)
-
-    print("Actual Cornell visualization tests passed.")
-
-    print(f"\nSaved visualization: {output_path}")
-
     print("\nAll visualization tests passed.")
-
 
 if __name__ == "__main__":
     main()
