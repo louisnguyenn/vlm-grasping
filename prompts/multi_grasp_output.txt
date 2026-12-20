@@ -1,0 +1,39 @@
+Return exactly {grasp_count} distinct grasp rectangles,
+each represented by four ordered corner points.
+
+The original image dimensions are {image_width} pixels wide
+and {image_height} pixels high.
+
+Use original image pixel coordinates, with the origin at the
+top-left corner. The x-axis increases to the right and the
+y-axis increases downward.
+
+Order the four corners consecutively around each rectangle.
+
+The edge between corners 1 and 2 and the edge between
+corners 3 and 4 represent the opposing gripper jaw edges.
+
+Each grasp should represent a distinct grasp configuration.
+Do not repeat identical grasp rectangles.
+
+Return only a JSON object using the following structure:
+
+{
+    "grasps": [
+        {
+            "corners": [
+                {"x": 0, "y": 0},
+                {"x": 0, "y": 0},
+                {"x": 0, "y": 0},
+                {"x": 0, "y": 0}
+            ]
+        }
+    ]
+}
+
+The array above illustrates the structure of one grasp.
+
+Include exactly {grasp_count} grasp objects in the array.
+
+Replace the placeholder coordinates with the predicted
+grasp rectangle coordinates.
