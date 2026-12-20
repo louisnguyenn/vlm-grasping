@@ -78,3 +78,17 @@ def extract_corners(prediction):
         )
 
     return corners
+
+def extract_grasps(prediction):
+    # extract the array of grasp candidates
+    if not isinstance(prediction, dict):
+        raise ValueError("Prediction must be a JSON object")
+
+    grasps = prediction.get("grasps")
+
+    if not isinstance(grasps, list):
+        raise ValueError(
+            "Prediction must contain a grasps array"
+        )
+
+    return grasps
