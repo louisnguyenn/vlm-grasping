@@ -301,6 +301,16 @@ class TestMultiGraspVisualization(unittest.TestCase):
             3
         )
 
+        labels = [
+            text.get_text()
+            for text in self.ax.texts
+        ]
+
+        self.assertEqual(
+            labels,
+            ["G1, G2, G3"]
+        )
+
     def test_legend_not_repeated(self):
 
         record = make_record([
@@ -320,7 +330,7 @@ class TestMultiGraspVisualization(unittest.TestCase):
 
         self.assertEqual(
             labels,
-            ["VLM prediction"]
+            ["Unique representative"]
         )
 
     def test_full_image_visualization(self):
