@@ -8,6 +8,7 @@ from src.parser import (
 )
 
 from src.prompts import validate_grasp_count
+from src.diversity import analyze_prediction_diversity
 
 from src.geometry import (
     normalized_to_pixel,
@@ -242,7 +243,8 @@ def standardize_multi_grasp_prediction(
     image_height,
     requested_grasp_count,
     angle_tolerance_deg=15.0,
-    length_tolerance=0.20
+    length_tolerance=0.20,
+    duplicate_thresholds=None
 ):
     """Parse and independently validate multiple grasps."""
 
@@ -345,6 +347,13 @@ def standardize_multi_grasp_prediction(
         else None
     )
 
+    diversity = analyze_prediction_diversity(results, duplicate_thresholds)
+
+    # calculate grasp yield
+    unique_grasp_yield = (
+        diversity["unique_grasp_count"] / requested_grasp_count
+    )
+
     return {
         "object": prediction.get("object"),
         "requested_grasp_count": requested_grasp_count,
@@ -364,6 +373,8 @@ def standardize_multi_grasp_prediction(
         "valid_grasp_yield": (
             valid_count / requested_grasp_count
         ),
+        "unique_grasp_yield": unique_grasp_yield,
+        "diversity": diversity,
         "status": status,
         "grasps": results
     }
