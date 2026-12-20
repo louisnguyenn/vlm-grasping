@@ -233,3 +233,104 @@ Near duplicates:
 Two grasps are considered near duplications when:
 
 \[ (d_c\leq5) \land (d_\theta\leq5) \land (d_w\leq0.10) \land (d_h\leq0.10) \]
+
+Duplicate grouping algorithms:
+
+Greedy representative selection: compare candidates against previously retained unique grasps
+- process the grasps in their original prediction order and retain a grasp only if it is distinct from every previously retained representation
+- e.g. 
+	```
+	Process A:
+	No previous representatives.
+	Keep A.
+	
+	Process B:
+	Compare B against A.
+	B is a near-duplicate.
+	Mark B as redundant.
+	
+	Process C:
+	Compare C against A.
+	C is distinct.
+	Keep C.
+
+	Final representatives: A, C
+	```
+
+Additional experimental metrics
+
+1. Number of pairwise combinations
+
+\[ N_{\text{pairs}}=\binom{n}{2}=\frac{n(n-1)}{2} \]
+- The total number of unique combinations between n grasps
+
+2. Duplicate grasp rate
+
+\[ N_{\text{duplicate}}=N_{\text{valid}}-N_{\text{unique}} \]
+- Number of redundant grasp predictions identified through greedy representative selection
+
+3. Duplicate grasp rate
+
+\[ R_d=\frac{N_{\text{duplicate}}}{N_{\text{valid}}} \]
+- Proportion of valid grasp predictions classified as redundant
+
+4. Unique grasp rate
+
+\[ R_u=\frac{N_{\text{unique}}}{N_{\text{valid}}} \]
+- Proportion of valid grasp predictions retained as a distinct representative
+
+5. Duplicate pair count
+
+\[ N_{\text{duplicate pairs}}=N_{\text{exact pairs}}+N_{\text{near pairs}} \]
+- Total number of grasp pairs classified as either exact duplicates or near-duplicates
+
+6. Duplicate pair rate
+
+\[ R_p=\frac{N_{\text{duplicate pairs}}}{N_{\text{pairs}}} \]
+- Proportion of pairwise comparisons classified as duplicates
+
+7. Mean pairwise centre distance
+
+\[ \bar{d}_c=\frac{1}{N_{\text{pairs}}}\sum_{i<j}d_c(G_i,G_j) \]
+- Average spatial separation between grasp centres
+
+8. Mean pairwise angular difference
+
+\[ \bar{d}_\theta=\frac{1}{N_{\text{pairs}}}\sum_{i<j}d_\theta(G_i,G_j) \]
+- Average difference in orientation between grasp predictions
+
+9. Mean pairwise relative width difference
+
+\[ \bar{d}_w=\frac{1}{N_{\text{pairs}}}\sum_{i<j}d_w(G_i,G_j) \]
+- Average variation in gripper opening widths
+
+10. Mean pairwise relative height difference
+
+\[ \bar{d}_h=\frac{1}{N_{\text{pairs}}}\sum_{i<j}d_h(G_i,G_j) \]
+- Average variation in gripper jaw lengths
+
+11. Unique grasp yield
+
+\[ Y_u=\frac{N_{\text{unique}}}{N_{\text{requested}}} \]
+- Number of distinct, structurally valid grasp configurations generated relative to the requested number of grasps
+
+Objective: grasp visualization with multiple-grasp predictions
+
+Computational complexity
+let *n* represent the number of valid grasps
+
+Constructing a lookup table requires visiting each grasp's group once:
+
+\[ T_{\text{construction}}(n)=O(n) \]
+
+Retrieving a value from a Python dictionary has an average-case complexity:
+
+\[ T_{\text{lookup}}(n)=O(1) \]
+
+Rendering all *n* grasps with their classifications requires linear lookup:
+
+\[ T_{\text{classification}}(n)=O(n) \]
+
+Repeatedly searching all groups and their members for each grasp could instead require:
+
+\[ T_{\text{search}}(n)=O(n^2) \]
