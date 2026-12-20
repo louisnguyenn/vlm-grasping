@@ -2,7 +2,6 @@ import json
 
 from pathlib import Path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 PROMPT_DIR = PROJECT_ROOT / "prompts"
@@ -13,6 +12,9 @@ MATRIX_PATH = CONFIG_DIR / "prompt_matrix.json"
 
 COMMON_OUTPUT_PATH = PROMPT_DIR / "common_output.txt"
 
+MULTI_GRASP_OUTPUT_PATH = (
+    PROMPT_DIR / "multi_grasp_output.txt"
+)
 
 # Legacy prompting strategies
 PROMPT_FILES = {
@@ -22,7 +24,6 @@ PROMPT_FILES = {
     "P4": "p4_normalized_contacts.txt"
 }
 
-
 LEGACY_OUTPUT_FORMATS = {
     "P1": "unstructured",
     "P2": "pixel_geometry",
@@ -30,14 +31,12 @@ LEGACY_OUTPUT_FORMATS = {
     "P4": "normalized_contacts"
 }
 
-
 OBJECT_NAMES = {
     "cup": "cup",
     "mango": "mango",
     "scissor": "pair of scissors",
     "spatula": "spatula"
 }
-
 
 def normalize_object_name(object_name):
     """Convert a dataset label into natural language."""
@@ -55,6 +54,19 @@ def normalize_object_name(object_name):
         object_name.replace("_", " ")
     )
 
+def validate_grasp_count(grasp_count):
+    # validate the requested number of grasps
+    if type(grasp_count) is not int:
+        raise ValueError(
+            "Grasp count must be an integer"
+        )
+
+    if grasp_count < 1:
+        raise ValueError(
+            "Grasp count must be at leat 1"
+        )
+
+    return grasp_count
 
 def load_prompt_matrix():
     """Load and validate experimental prompt configurations."""
@@ -124,14 +136,12 @@ def load_prompt_matrix():
 
     return matrix
 
-
 def get_prompt_ids():
     """Return all supported prompt strategies."""
 
     matrix = load_prompt_matrix()
 
     return list(PROMPT_FILES) + list(matrix)
-
 
 def get_prompt_config(prompt_id):
     """Return metadata for a prompting strategy."""
@@ -154,18 +164,28 @@ def get_prompt_config(prompt_id):
 
     return matrix[prompt_id]
 
-
 def load_prompt(
     prompt_id,
     image_width,
     image_height,
-    object_name=None
+    object_name=None,
+    grasp_count=1
 ):
     """Construct a complete prompt for VLM inference."""
 
     prompt_id = prompt_id.upper()
 
+    grasp_count = validate_grasp_count(
+        grasp_count
+    )
+
     if prompt_id in PROMPT_FILES:
+
+        if grasp_count != 1:
+
+            raise ValueError(
+                "Legacy prompts only support one grasp"
+            )
 
         path = PROMPT_DIR / PROMPT_FILES[prompt_id]
 
@@ -180,6 +200,7 @@ def load_prompt(
         )
 
         if object_name is None:
+
             raise ValueError(
                 f"{prompt_id} requires an object name"
             )
@@ -193,7 +214,21 @@ def load_prompt(
             object_name
         )
 
-        common_output = COMMON_OUTPUT_PATH.read_text(
+        if grasp_count == 1:
+
+            output_path = COMMON_OUTPUT_PATH
+
+        else:
+
+            instructions = instructions.replace(
+                "Generate a grasp for",
+                f"Generate {grasp_count} distinct grasps for",
+                1
+            )
+
+            output_path = MULTI_GRASP_OUTPUT_PATH
+
+        common_output = output_path.read_text(
             encoding="utf-8"
         )
 
@@ -209,6 +244,10 @@ def load_prompt(
 
     prompt = prompt.replace(
         "{image_height}", str(image_height)
+    )
+
+    prompt = prompt.replace(
+        "{grasp_count}", str(grasp_count)
     )
 
     return prompt
