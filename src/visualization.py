@@ -75,6 +75,7 @@ def draw_grasp(
                 points[[first, second], 1],
                 color=color,
                 linewidth=linewidth * 2,
+                linestyle=linestyle,
                 alpha=alpha,
                 solid_capstyle="round"
             )
@@ -263,7 +264,8 @@ def draw_grasp_label(
     corners,
     grasp_id,
     color=PREDICTION_COLOR,
-    offset_px=8
+    offset_px=8,
+    label_text=None
 ):
     """Draw an identification label above a grasp."""
 
@@ -279,10 +281,13 @@ def draw_grasp_label(
     label_x = center_x
     label_y = max(0, top_y - offset_px)
 
+    if label_text is None:
+        label_text = f"G{grasp_id}"
+
     text = ax.text(
         label_x,
         label_y,
-        f"G{grasp_id}",
+        label_text,
         color="white",
         fontsize=8,
         fontweight="bold",
@@ -302,13 +307,22 @@ def draw_grasp_label(
 def draw_multi_grasp_prediction(
     ax,
     record,
-    show_labels=True
+    show_labels=True,
+    show_diversity=True
 ):
-    """Draw all valid grasps from a multi-grasp prediction."""
+    """Draw all valid grasps with optional diversity styling."""
 
     drawn_ids = []
 
+    legend_entries = set()
+
     candidates = record.get("grasps", [])
+
+    styles = (
+        build_grasp_style_lookup(record)
+        if show_diversity
+        else {}
+    )
 
     for candidate in candidates:
 
@@ -328,25 +342,58 @@ def draw_multi_grasp_prediction(
 
         grasp_id = candidate["grasp_id"]
 
+        style = styles.get(grasp_id, {
+            "classification": "unclassified",
+            "color": PREDICTION_COLOR,
+            "linestyle": "-",
+            "representative_id": grasp_id,
+            "member_ids": [grasp_id]
+        })
+
+        classification = style["classification"]
+
+        legend_names = {
+            "representative": "Unique representative",
+            "near_duplicate": "Near duplicate",
+            "exact_duplicate": "Exact duplicate",
+            "unclassified": "VLM prediction"
+        }
+
+        legend_name = legend_names[classification]
+
+        label = (
+            legend_name
+            if legend_name not in legend_entries
+            else None
+        )
+
         draw_grasp(
             ax=ax,
             corners=corners,
-            color=PREDICTION_COLOR,
+            color=style["color"],
             linewidth=2.0,
-            label=(
-                "VLM prediction"
-                if not drawn_ids
-                else None
-            )
+            linestyle=style["linestyle"],
+            label=label
         )
+
+        legend_entries.add(legend_name)
 
         if show_labels:
 
-            draw_grasp_label(
-                ax=ax,
-                corners=corners,
-                grasp_id=grasp_id
-            )
+            if grasp_id == style["representative_id"]:
+
+                label_text = ", ".join(
+                    f"G{member_id}"
+                    for member_id in style["member_ids"]
+                )
+
+                draw_grasp_label(
+                    ax=ax,
+                    corners=corners,
+                    grasp_id=grasp_id,
+                    color=style["color"],
+                    label_text=label_text
+                )
 
         drawn_ids.append(grasp_id)
 
@@ -358,7 +405,8 @@ def plot_multi_grasp_prediction(
     record,
     ground_truth=None,
     show_ground_truth=True,
-    show_labels=True
+    show_labels=True,
+    show_diversity=True
 ):
     """Display an image with multiple grasp predictions."""
 
@@ -382,7 +430,8 @@ def plot_multi_grasp_prediction(
     drawn_ids = draw_multi_grasp_prediction(
         ax=ax,
         record=record,
-        show_labels=show_labels
+        show_labels=show_labels,
+        show_diversity=show_diversity
     )
 
     prompt_id = record.get(
