@@ -350,3 +350,90 @@ def draw_multi_grasp_prediction(
         drawn_ids.append(grasp_id)
 
     return drawn_ids
+
+def plot_multi_grasp_prediction(
+    ax,
+    image,
+    record,
+    ground_truth=None,
+    show_ground_truth=True,
+    show_labels=True
+):
+    """Display an image with multiple grasp predictions."""
+
+    image = np.asarray(image)
+
+    height, width = image.shape[:2]
+
+    ax.imshow(
+        image,
+        origin="upper",
+        extent=(0, width, height, 0)
+    )
+
+    if show_ground_truth and ground_truth:
+
+        draw_ground_truth(
+            ax,
+            ground_truth
+        )
+
+    drawn_ids = draw_multi_grasp_prediction(
+        ax=ax,
+        record=record,
+        show_labels=show_labels
+    )
+
+    prompt_id = record.get(
+        "prompt_id",
+        "Unknown"
+    )
+
+    status = record.get(
+        "status",
+        "Unknown"
+    )
+
+    ax.set_title(
+        f"{prompt_id} | {status}",
+        fontsize=10
+    )
+
+    if not drawn_ids:
+
+        ax.text(
+            0.5,
+            0.05,
+            "No valid grasp available",
+            transform=ax.transAxes,
+            horizontalalignment="center",
+            verticalalignment="bottom",
+            color="white",
+            fontsize=8,
+            bbox={
+                "facecolor": "#b91c1c",
+                "alpha": 0.85,
+                "pad": 5
+            }
+        )
+
+    ax.set_xlim(0, width)
+    ax.set_ylim(height, 0)
+
+    ax.set_aspect("equal")
+    ax.set_axis_off()
+
+    handles, labels = (
+        ax.get_legend_handles_labels()
+    )
+
+    if handles:
+
+        ax.legend(
+            handles,
+            labels,
+            loc="upper right",
+            fontsize=8
+        )
+
+    return ax
