@@ -15,8 +15,7 @@ from PIL import Image
 
 from src.dataset import CornellDataset
 from src.annotations import load_cornell_annotations
-from src.visualization import plot_prediction
-
+from src.visualization import plot_experiment_prediction
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -121,15 +120,18 @@ def group_predictions(
     return dict(groups)
 
 
+# supports and creates comparisons of single and multi grasp predictions
 def create_comparison(
     image,
     records,
     ground_truth,
     output_path,
     columns=2,
-    show_ground_truth=True
+    show_ground_truth=True,
+    show_labels=True,
+    show_diversity=True
 ):
-    """Create and save a grasp comparison figure."""
+    """Create and save a mixed-format grasp comparison figure."""
 
     if not records:
         raise ValueError("No predictions to visualize")
@@ -156,12 +158,14 @@ def create_comparison(
 
         for ax, record in zip(axes, records):
 
-            plot_prediction(
+            plot_experiment_prediction(
                 ax=ax,
                 image=image,
                 record=record,
                 ground_truth=ground_truth,
-                show_ground_truth=show_ground_truth
+                show_ground_truth=show_ground_truth,
+                show_labels=show_labels,
+                show_diversity=show_diversity
             )
 
         # Hide unused plotting areas.
