@@ -528,3 +528,23 @@ def build_grasp_style_lookup(record):
             }
 
     return styles
+
+# find prediction format (single or multi)
+def detect_prediction_format(record):
+    """Identify the visualization format of a prediction record."""
+
+    if not isinstance(record, dict):
+        raise ValueError(
+            "Prediction record must be a dictionary"
+        )
+
+    if "grasps" in record:
+
+        if not isinstance(record["grasps"], list):
+            raise ValueError(
+                "Multi-grasp record must contain a grasps list"
+            )
+
+        return "multi_grasp"
+
+    return "single_grasp"
