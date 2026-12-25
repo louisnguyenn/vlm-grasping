@@ -548,3 +548,39 @@ def detect_prediction_format(record):
         return "multi_grasp"
 
     return "single_grasp"
+
+
+def plot_experiment_prediction(
+    ax,
+    image,
+    record,
+    ground_truth=None,
+    show_ground_truth=True,
+    show_labels=True,
+    show_diversity=True
+):
+    """Automatically select the appropriate prediction renderer."""
+
+    prediction_format = detect_prediction_format(
+        record
+    )
+
+    if prediction_format == "multi_grasp":
+
+        return plot_multi_grasp_prediction(
+            ax=ax,
+            image=image,
+            record=record,
+            ground_truth=ground_truth,
+            show_ground_truth=show_ground_truth,
+            show_labels=show_labels,
+            show_diversity=show_diversity
+        )
+
+    return plot_prediction(
+        ax=ax,
+        image=image,
+        record=record,
+        ground_truth=ground_truth,
+        show_ground_truth=show_ground_truth
+    )
