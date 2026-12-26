@@ -349,7 +349,203 @@ class TestPredictionDispatch(unittest.TestCase):
         mock_multi.assert_called_once()
         mock_single.assert_not_called()
 
+class TestSummaryConfigurationDispatch(unittest.TestCase):
 
+    def setUp(self):
+
+        self.fig, self.ax = plt.subplots()
+
+        self.addCleanup(
+            plt.close,
+            self.fig
+        )
+
+        self.image = np.zeros(
+            (480, 640, 3),
+            dtype=np.uint8
+        )
+
+        self.multi_record = {
+            "grasps": [],
+            "status": "empty_prediction"
+        }
+
+        self.single_record = {
+            "valid": False,
+            "status": "invalid_prediction"
+        }
+
+    @patch("src.visualization.plot_multi_grasp_prediction")
+    def test_metrics_forwarding(self, mock_plot):
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.multi_record,
+            show_metrics=True
+        )
+
+        self.assertTrue(
+            mock_plot.call_args.kwargs["show_metrics"]
+        )
+
+    @patch("src.visualization.plot_multi_grasp_prediction")
+    def test_invalid_forwarding(self, mock_plot):
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.multi_record,
+            show_invalid=True
+        )
+
+        self.assertTrue(
+            mock_plot.call_args.kwargs["show_invalid"]
+        )
+
+    @patch("src.visualization.plot_multi_grasp_prediction")
+    def test_error_limit_forwarding(self, mock_plot):
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.multi_record,
+            max_errors=2
+        )
+
+        self.assertEqual(
+            mock_plot.call_args.kwargs["max_errors"],
+            2
+        )
+
+    @patch("src.visualization.plot_multi_grasp_prediction")
+    def test_default_summary_configuration(self, mock_plot):
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.multi_record
+        )
+
+        kwargs = mock_plot.call_args.kwargs
+
+        self.assertFalse(kwargs["show_metrics"])
+        self.assertFalse(kwargs["show_invalid"])
+        self.assertEqual(kwargs["max_errors"], 5)
+
+    @patch("src.visualization.plot_multi_grasp_prediction")
+    def test_combined_configuration(self, mock_plot):
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.multi_record,
+            show_ground_truth=False,
+            show_labels=False,
+            show_diversity=False,
+            show_metrics=True,
+            show_invalid=True,
+            max_errors=3
+        )
+
+        kwargs = mock_plot.call_args.kwargs
+
+        self.assertFalse(kwargs["show_ground_truth"])
+        self.assertFalse(kwargs["show_labels"])
+        self.assertFalse(kwargs["show_diversity"])
+        self.assertTrue(kwargs["show_metrics"])
+        self.assertTrue(kwargs["show_invalid"])
+        self.assertEqual(kwargs["max_errors"], 3)
+
+    @patch("src.visualization.plot_prediction")
+    def test_single_grasp_compatibility(self, mock_plot):
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.single_record,
+            show_metrics=True,
+            show_invalid=True,
+            max_errors=2
+        )
+
+        kwargs = mock_plot.call_args.kwargs
+
+        self.assertNotIn("show_metrics", kwargs)
+        self.assertNotIn("show_invalid", kwargs)
+        self.assertNotIn("max_errors", kwargs)
+
+        mock_plot.assert_called_once()
+
+    @patch("src.visualization.plot_multi_grasp_prediction")
+    def test_return_value_forwarding(self, mock_plot):
+
+        mock_plot.return_value = self.ax
+
+        result = plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.multi_record
+        )
+
+        self.assertIs(
+            result,
+            self.ax
+        )
+
+    def test_real_metrics_rendering(self):
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            self.multi_record,
+            show_metrics=True
+        )
+
+        texts = [
+            artist.get_text()
+            for artist in self.ax.texts
+        ]
+
+        self.assertTrue(
+            any(
+                "Experimental summary" in text
+                for text in texts
+            )
+        )
+
+    def test_real_invalid_rendering(self):
+
+        record = {
+            "grasps": [
+                {
+                    "grasp_id": 2,
+                    "valid": False,
+                    "error": "Invalid geometry"
+                }
+            ],
+            "status": "invalid_prediction"
+        }
+
+        plot_experiment_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_invalid=True
+        )
+
+        texts = [
+            artist.get_text()
+            for artist in self.ax.texts
+        ]
+
+        self.assertTrue(
+            any(
+                "G2: Invalid geometry" in text
+                for text in texts
+            )
+        )
+        
 if __name__ == "__main__":
 
     unittest.main()
