@@ -584,3 +584,98 @@ def plot_experiment_prediction(
         ground_truth=ground_truth,
         show_ground_truth=show_ground_truth
     )
+
+def format_percentage(value, decimals=1):
+    # format a numberical ratio as a percentage
+    if value is None:
+        return "N/A"
+
+    return f"{value:.{decimals}%}"
+
+# metrics summary
+def build_metrics_summary(record):
+    """Build a readable summary of stored experimental metrics."""
+
+    if not isinstance(record, dict):
+        raise ValueError(
+            "Prediction record must be a dictionary"
+        )
+
+    diversity = record.get("diversity") or {}
+
+    count_compliant = record.get(
+        "count_compliant"
+    )
+
+    if count_compliant is True:
+
+        compliance_text = "Yes"
+
+    elif count_compliant is False:
+
+        compliance_text = "No"
+
+    else:
+
+        compliance_text = "N/A"
+
+    lines = [
+        "Experimental summary",
+        "",
+        f"Requested: {record.get('requested_grasp_count', 'N/A')}",
+        f"Returned: {record.get('returned_grasp_count', 'N/A')}",
+        f"Valid: {record.get('valid_grasp_count', 'N/A')}",
+        f"Invalid: {record.get('invalid_grasp_count', 'N/A')}",
+        f"Count compliant: {compliance_text}",
+        "",
+        "Structural validity: "
+        + format_percentage(
+            record.get("structural_validity")
+        ),
+        "Valid grasp yield: "
+        + format_percentage(
+            record.get("valid_grasp_yield")
+        ),
+        "",
+        f"Unique: {diversity.get('unique_grasp_count', 'N/A')}",
+        f"Duplicates: {diversity.get('duplicate_grasp_count', 'N/A')}",
+        "Duplicate rate: "
+        + format_percentage(
+            diversity.get("duplicate_rate")
+        ),
+        "Unique grasp rate: "
+        + format_percentage(
+            diversity.get("unique_grasp_rate")
+        ),
+        "Unique grasp yield: "
+        + format_percentage(
+            diversity.get("unique_grasp_yield")
+        )
+    ]
+
+    latency = record.get("latency_sec")
+    tokens = record.get("total_tokens")
+
+    lines.append("")
+
+    if latency is not None:
+
+        lines.append(
+            f"Latency: {latency:.2f} s"
+        )
+
+    else:
+
+        lines.append("Latency: N/A")
+
+    if tokens is not None:
+
+        lines.append(
+            f"Tokens: {tokens:,}"
+        )
+
+    else:
+
+        lines.append("Tokens: N/A")
+
+    return "\n".join(lines)
