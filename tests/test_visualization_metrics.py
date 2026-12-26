@@ -10,7 +10,8 @@ matplotlib.use("Agg")
 
 from src.visualization import (
     format_percentage,
-    build_metrics_summary
+    build_metrics_summary,
+    build_invalid_grasp_summary
 )
 
 
@@ -414,7 +415,331 @@ class TestMetricsPipelineIntegration(unittest.TestCase):
                     expected,
                     summary.splitlines()
                 )
-                
+
+class TestInvalidGraspSummary(unittest.TestCase):
+
+    @staticmethod
+    def make_candidate(
+        grasp_id,
+        valid=False,
+        error="Invalid geometry"
+    ):
+
+        return {
+            "grasp_id": grasp_id,
+            "valid": valid,
+            "error": error
+        }
+
+    def test_single_invalid_grasp(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(
+                    2,
+                    error="Corner 1: x out of bounds"
+                )
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertEqual(
+            summary,
+            "Invalid predictions (1)\n"
+            "G2: Corner 1: x out of bounds"
+        )
+
+    def test_multiple_invalid_grasps(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(2),
+                self.make_candidate(4)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertEqual(
+            summary.splitlines(),
+            [
+                "Invalid predictions (2)",
+                "G2: Invalid geometry",
+                "G4: Invalid geometry"
+            ]
+        )
+
+    def test_valid_grasps_excluded(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(1, valid=True),
+                self.make_candidate(2),
+                self.make_candidate(3, valid=True)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertIn(
+            "G2: Invalid geometry",
+            summary
+        )
+
+        self.assertNotIn("G1:", summary)
+        self.assertNotIn("G3:", summary)
+
+    def test_original_ids_preserved(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(3),
+                self.make_candidate(7)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertIn("G3:", summary)
+        self.assertIn("G7:", summary)
+
+        self.assertNotIn("G1:", summary)
+        self.assertNotIn("G2:", summary)
+
+    def test_all_valid(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(1, valid=True),
+                self.make_candidate(2, valid=True)
+            ]
+        }
+
+        self.assertIsNone(
+            build_invalid_grasp_summary(record)
+        )
+
+    def test_empty_prediction(self):
+
+        self.assertIsNone(
+            build_invalid_grasp_summary({
+                "grasps": []
+            })
+        )
+
+    def test_legacy_record(self):
+
+        record = {
+            "valid": False,
+            "error": "Invalid prediction"
+        }
+
+        self.assertIsNone(
+            build_invalid_grasp_summary(record)
+        )
+
+    def test_missing_error_message(self):
+
+        record = {
+            "grasps": [
+                {
+                    "grasp_id": 2,
+                    "valid": False
+                }
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertIn(
+            "G2: Unknown validation error",
+            summary
+        )
+
+    def test_null_error_message(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(2, error=None)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertIn(
+            "G2: Unknown validation error",
+            summary
+        )
+
+    def test_missing_grasp_id(self):
+
+        record = {
+            "grasps": [
+                {
+                    "valid": False,
+                    "error": "Invalid geometry"
+                }
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertIn(
+            "G?: Invalid geometry",
+            summary
+        )
+
+    def test_unknown_validity_excluded(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(1, valid=None),
+                self.make_candidate(2)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertNotIn("G1:", summary)
+        self.assertIn("G2:", summary)
+
+    def test_error_truncation(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(i)
+                for i in range(1, 9)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(
+            record,
+            max_errors=3
+        )
+
+        self.assertEqual(
+            summary.splitlines(),
+            [
+                "Invalid predictions (8)",
+                "G1: Invalid geometry",
+                "G2: Invalid geometry",
+                "G3: Invalid geometry",
+                "... and 5 more"
+            ]
+        )
+
+    def test_exact_error_limit(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(i)
+                for i in range(1, 4)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(
+            record,
+            max_errors=3
+        )
+
+        self.assertNotIn("more", summary)
+
+    def test_default_error_limit(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(i)
+                for i in range(1, 8)
+            ]
+        }
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertIn("G5:", summary)
+        self.assertNotIn("G6:", summary)
+        self.assertIn("... and 2 more", summary)
+
+    def test_invalid_error_limit(self):
+
+        for limit in [0, -1, True, 2.5, None, "3"]:
+
+            with self.subTest(limit=limit):
+
+                with self.assertRaises(ValueError):
+
+                    build_invalid_grasp_summary(
+                        {},
+                        max_errors=limit
+                    )
+
+    def test_invalid_record_type(self):
+
+        for record in [None, [], "invalid", 123]:
+
+            with self.subTest(record=record):
+
+                with self.assertRaises(ValueError):
+
+                    build_invalid_grasp_summary(record)
+
+    def test_invalid_grasps_structure(self):
+
+        for grasps in [None, {}, "invalid", 123]:
+
+            with self.subTest(grasps=grasps):
+
+                with self.assertRaises(ValueError):
+
+                    build_invalid_grasp_summary({
+                        "grasps": grasps
+                    })
+
+    def test_input_preservation(self):
+
+        record = {
+            "grasps": [
+                self.make_candidate(1),
+                self.make_candidate(2)
+            ]
+        }
+
+        original = copy.deepcopy(record)
+
+        build_invalid_grasp_summary(record)
+
+        self.assertEqual(record, original)
+
+    def test_pipeline_integration(self):
+
+        record = standardize_multi_grasp_prediction(
+            raw_response=json.dumps({
+                "grasps": [
+                    {
+                        "corners": [
+                            {"x": -10, "y": 200},
+                            {"x": 10, "y": 200},
+                            {"x": 10, "y": 230},
+                            {"x": -10, "y": 230}
+                        ]
+                    }
+                ]
+            }),
+            image_width=640,
+            image_height=480,
+            requested_grasp_count=1
+        )
+
+        summary = build_invalid_grasp_summary(record)
+
+        self.assertEqual(
+            summary.splitlines(),
+            [
+                "Invalid predictions (1)",
+                "G1: Corner 1: x out of bounds"
+            ]
+        )
+        
 if __name__ == "__main__":
 
     unittest.main()
