@@ -3,6 +3,7 @@ import unittest
 import json
 
 import matplotlib
+import numpy as np
 
 from src.prediction import (standardize_multi_grasp_prediction)
 
@@ -15,7 +16,8 @@ from src.visualization import (
     build_metrics_summary,
     build_invalid_grasp_summary,
     draw_metrics_summary,
-    draw_invalid_grasp_summary
+    draw_invalid_grasp_summary,
+    plot_multi_grasp_prediction
 )
 
 
@@ -1014,6 +1016,379 @@ class TestSummaryRendering(unittest.TestCase):
         self.assertEqual(
             record,
             original
+        )
+
+class TestMetricsVisualizationIntegration(unittest.TestCase):
+
+    def setUp(self):
+
+        self.fig, self.ax = plt.subplots(
+            figsize=(12, 9)
+        )
+
+        self.addCleanup(
+            plt.close,
+            self.fig
+        )
+
+        self.image = np.zeros(
+            (480, 640, 3),
+            dtype=np.uint8
+        )
+
+    @staticmethod
+    def make_candidate(x, y):
+
+        return {
+            "corners": [
+                {"x": x, "y": y},
+                {"x": x + 20, "y": y},
+                {"x": x + 20, "y": y + 30},
+                {"x": x, "y": y + 30}
+            ]
+        }
+
+    def make_prediction(self, candidates):
+
+        return standardize_multi_grasp_prediction(
+            raw_response=json.dumps({
+                "grasps": candidates
+            }),
+            image_width=640,
+            image_height=480,
+            requested_grasp_count=3
+        )
+
+    def make_partial_prediction(self):
+
+        return self.make_prediction([
+            self.make_candidate(200, 200),
+            self.make_candidate(-10, 200),
+            self.make_candidate(350, 250)
+        ])
+
+    def get_texts(self):
+
+        return [
+            artist.get_text()
+            for artist in self.ax.texts
+        ]
+
+    def test_metrics_enabled(self):
+
+        record = self.make_partial_prediction()
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_metrics=True
+        )
+
+        self.assertTrue(
+            any(
+                "Experimental summary" in text
+                for text in self.get_texts()
+            )
+        )
+
+    def test_metrics_disabled(self):
+
+        record = self.make_partial_prediction()
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_metrics=False
+        )
+
+        self.assertFalse(
+            any(
+                "Experimental summary" in text
+                for text in self.get_texts()
+            )
+        )
+
+    def test_invalid_summary_enabled(self):
+
+        record = self.make_partial_prediction()
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_invalid=True
+        )
+
+        self.assertTrue(
+            any(
+                "G2: Corner 1: x out of bounds" in text
+                for text in self.get_texts()
+            )
+        )
+
+    def test_invalid_summary_disabled(self):
+
+        record = self.make_partial_prediction()
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_invalid=False
+        )
+
+        self.assertFalse(
+            any(
+                "Invalid predictions" in text
+                for text in self.get_texts()
+            )
+        )
+
+    def test_both_summaries_enabled(self):
+
+        record = self.make_partial_prediction()
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        texts = self.get_texts()
+
+        self.assertTrue(
+            any(
+                "Experimental summary" in text
+                for text in texts
+            )
+        )
+
+        self.assertTrue(
+            any(
+                "Invalid predictions (1)" in text
+                for text in texts
+            )
+        )
+
+    def test_default_backward_compatibility(self):
+
+        record = self.make_partial_prediction()
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record
+        )
+
+        texts = self.get_texts()
+
+        self.assertFalse(
+            any(
+                "Experimental summary" in text
+                or "Invalid predictions" in text
+                for text in texts
+            )
+        )
+
+        self.assertEqual(
+            len(self.ax.patches),
+            2
+        )
+
+    def test_all_invalid_with_error_summary(self):
+
+        record = self.make_prediction([
+            self.make_candidate(-10, 200),
+            self.make_candidate(-20, 200),
+            self.make_candidate(-30, 200)
+        ])
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_invalid=True
+        )
+
+        texts = self.get_texts()
+
+        self.assertTrue(
+            any(
+                "Invalid predictions (3)" in text
+                for text in texts
+            )
+        )
+
+        self.assertNotIn(
+            "No valid grasp available",
+            texts
+        )
+
+        self.assertEqual(
+            len(self.ax.patches),
+            0
+        )
+
+    def test_all_invalid_without_error_summary(self):
+
+        record = self.make_prediction([
+            self.make_candidate(-10, 200),
+            self.make_candidate(-20, 200),
+            self.make_candidate(-30, 200)
+        ])
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_invalid=False
+        )
+
+        self.assertIn(
+            "No valid grasp available",
+            self.get_texts()
+        )
+
+    def test_empty_prediction_fallback(self):
+
+        record = self.make_prediction([])
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        texts = self.get_texts()
+
+        self.assertIn(
+            "No valid grasp available",
+            texts
+        )
+
+        self.assertFalse(
+            any(
+                "Invalid predictions" in text
+                for text in texts
+            )
+        )
+
+    def test_all_valid_no_error_summary(self):
+
+        record = self.make_prediction([
+            self.make_candidate(100, 100),
+            self.make_candidate(200, 200),
+            self.make_candidate(300, 300)
+        ])
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_invalid=True
+        )
+
+        self.assertFalse(
+            any(
+                "Invalid predictions" in text
+                for text in self.get_texts()
+            )
+        )
+
+        self.assertEqual(
+            len(self.ax.patches),
+            3
+        )
+
+    def test_error_limit_forwarding(self):
+
+        record = self.make_prediction([
+            self.make_candidate(-10, 200),
+            self.make_candidate(-20, 200),
+            self.make_candidate(-30, 200)
+        ])
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_invalid=True,
+            max_errors=1
+        )
+
+        summary = next(
+            text
+            for text in self.get_texts()
+            if "Invalid predictions" in text
+        )
+
+        self.assertIn(
+            "... and 2 more",
+            summary
+        )
+
+        self.assertNotIn(
+            "G2:",
+            summary
+        )
+
+    def test_geometry_preservation(self):
+
+        record = self.make_partial_prediction()
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        self.assertEqual(
+            len(self.ax.patches),
+            2
+        )
+
+    def test_input_preservation(self):
+
+        record = self.make_partial_prediction()
+
+        original = copy.deepcopy(record)
+
+        plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        self.assertEqual(
+            record,
+            original
+        )
+
+    def test_returned_axes(self):
+
+        record = self.make_partial_prediction()
+
+        result = plot_multi_grasp_prediction(
+            self.ax,
+            self.image,
+            record,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        self.assertIs(
+            result,
+            self.ax
         )
         
 if __name__ == "__main__":
