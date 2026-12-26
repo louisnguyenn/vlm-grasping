@@ -743,3 +743,59 @@ def build_invalid_grasp_summary(
         )
 
     return "\n".join(lines)
+
+def draw_metrics_summary(ax, record):
+    """Render stored experimental metrics on an axes."""
+
+    summary = build_metrics_summary(record)
+
+    return ax.text(
+        0.02,
+        0.98,
+        summary,
+        transform=ax.transAxes,
+        horizontalalignment="left",
+        verticalalignment="top",
+        fontsize=8,
+        color="#111827",
+        zorder=10,
+        bbox={
+            "boxstyle": "round,pad=0.5",
+            "facecolor": "white",
+            "edgecolor": "#9ca3af",
+            "alpha": 0.90
+        }
+    )
+
+def draw_invalid_grasp_summary(
+    ax,
+    record,
+    max_errors=5
+):
+    """Render individual grasp validation errors."""
+
+    summary = build_invalid_grasp_summary(
+        record,
+        max_errors=max_errors
+    )
+
+    if summary is None:
+        return None
+
+    return ax.text(
+        0.02,
+        0.02,
+        summary,
+        transform=ax.transAxes,
+        horizontalalignment="left",
+        verticalalignment="bottom",
+        fontsize=8,
+        color="white",
+        zorder=10,
+        bbox={
+            "boxstyle": "round,pad=0.5",
+            "facecolor": "#991b1b",
+            "edgecolor": "#991b1b",
+            "alpha": 0.90
+        }
+    )
