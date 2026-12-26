@@ -8,10 +8,14 @@ from src.prediction import (standardize_multi_grasp_prediction)
 
 matplotlib.use("Agg")
 
+import matplotlib.pyplot as plt
+
 from src.visualization import (
     format_percentage,
     build_metrics_summary,
-    build_invalid_grasp_summary
+    build_invalid_grasp_summary,
+    draw_metrics_summary,
+    draw_invalid_grasp_summary
 )
 
 
@@ -738,6 +742,278 @@ class TestInvalidGraspSummary(unittest.TestCase):
                 "Invalid predictions (1)",
                 "G1: Corner 1: x out of bounds"
             ]
+        )
+
+class TestSummaryRendering(unittest.TestCase):
+
+    def setUp(self):
+
+        self.fig, self.ax = plt.subplots()
+
+        self.addCleanup(
+            plt.close,
+            self.fig
+        )
+
+    def test_metrics_rendering(self):
+
+        artist = draw_metrics_summary(
+            self.ax,
+            make_record()
+        )
+
+        self.assertIn(
+            "Structural validity: 80.0%",
+            artist.get_text()
+        )
+
+        self.assertIn(
+            artist,
+            self.ax.texts
+        )
+
+    def test_metrics_position(self):
+
+        artist = draw_metrics_summary(
+            self.ax,
+            make_record()
+        )
+
+        self.assertEqual(
+            artist.get_position(),
+            (0.02, 0.98)
+        )
+
+    def test_metrics_coordinate_system(self):
+
+        artist = draw_metrics_summary(
+            self.ax,
+            make_record()
+        )
+
+        self.assertIs(
+            artist.get_transform(),
+            self.ax.transAxes
+        )
+
+    def test_metrics_alignment(self):
+
+        artist = draw_metrics_summary(
+            self.ax,
+            make_record()
+        )
+
+        self.assertEqual(
+            artist.get_horizontalalignment(),
+            "left"
+        )
+
+        self.assertEqual(
+            artist.get_verticalalignment(),
+            "top"
+        )
+
+    def test_metrics_rendering_order(self):
+
+        artist = draw_metrics_summary(
+            self.ax,
+            make_record()
+        )
+
+        self.assertEqual(
+            artist.get_zorder(),
+            10
+        )
+
+    def test_metrics_background(self):
+
+        artist = draw_metrics_summary(
+            self.ax,
+            make_record()
+        )
+
+        self.assertIsNotNone(
+            artist.get_bbox_patch()
+        )
+
+    def test_invalid_summary_rendering(self):
+
+        record = {
+            "grasps": [
+                {
+                    "grasp_id": 2,
+                    "valid": False,
+                    "error": "Invalid geometry"
+                }
+            ]
+        }
+
+        artist = draw_invalid_grasp_summary(
+            self.ax,
+            record
+        )
+
+        self.assertIn(
+            "G2: Invalid geometry",
+            artist.get_text()
+        )
+
+        self.assertIn(
+            artist,
+            self.ax.texts
+        )
+
+    def test_invalid_summary_position(self):
+
+        record = {
+            "grasps": [
+                {
+                    "grasp_id": 1,
+                    "valid": False
+                }
+            ]
+        }
+
+        artist = draw_invalid_grasp_summary(
+            self.ax,
+            record
+        )
+
+        self.assertEqual(
+            artist.get_position(),
+            (0.02, 0.02)
+        )
+
+        self.assertEqual(
+            artist.get_verticalalignment(),
+            "bottom"
+        )
+
+        self.assertIs(
+            artist.get_transform(),
+            self.ax.transAxes
+        )
+
+    def test_no_invalid_summary(self):
+
+        record = {
+            "grasps": [
+                {
+                    "grasp_id": 1,
+                    "valid": True
+                }
+            ]
+        }
+
+        artist = draw_invalid_grasp_summary(
+            self.ax,
+            record
+        )
+
+        self.assertIsNone(artist)
+
+        self.assertEqual(
+            len(self.ax.texts),
+            0
+        )
+
+    def test_empty_prediction(self):
+
+        artist = draw_invalid_grasp_summary(
+            self.ax,
+            {"grasps": []}
+        )
+
+        self.assertIsNone(artist)
+
+    def test_error_limit_forwarding(self):
+
+        record = {
+            "grasps": [
+                {
+                    "grasp_id": i,
+                    "valid": False,
+                    "error": "Invalid geometry"
+                }
+                for i in range(1, 6)
+            ]
+        }
+
+        artist = draw_invalid_grasp_summary(
+            self.ax,
+            record,
+            max_errors=2
+        )
+
+        self.assertIn(
+            "... and 3 more",
+            artist.get_text()
+        )
+
+        self.assertNotIn(
+            "G3:",
+            artist.get_text()
+        )
+
+    def test_both_summaries(self):
+
+        record = make_record()
+
+        record["grasps"] = [
+            {
+                "grasp_id": 2,
+                "valid": False,
+                "error": "Invalid geometry"
+            }
+        ]
+
+        metrics = draw_metrics_summary(
+            self.ax,
+            record
+        )
+
+        errors = draw_invalid_grasp_summary(
+            self.ax,
+            record
+        )
+
+        self.assertEqual(
+            len(self.ax.texts),
+            2
+        )
+
+        self.assertIsNot(
+            metrics,
+            errors
+        )
+
+    def test_input_preservation(self):
+
+        record = make_record()
+
+        record["grasps"] = [
+            {
+                "grasp_id": 2,
+                "valid": False,
+                "error": "Invalid geometry"
+            }
+        ]
+
+        original = copy.deepcopy(record)
+
+        draw_metrics_summary(
+            self.ax,
+            record
+        )
+
+        draw_invalid_grasp_summary(
+            self.ax,
+            record
+        )
+
+        self.assertEqual(
+            record,
+            original
         )
         
 if __name__ == "__main__":
