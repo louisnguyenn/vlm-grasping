@@ -342,7 +342,7 @@ def main(argv=None):
 
         create_comparison(
             image=image,
-            records=records,
+            records=group,
             ground_truth=ground_truth,
             output_path=output_path,
             columns=args.columns,
