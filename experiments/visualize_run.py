@@ -129,17 +129,29 @@ def create_comparison(
     columns=2,
     show_ground_truth=True,
     show_labels=True,
-    show_diversity=True
+    show_diversity=True,
+    show_metrics=False,
+    show_invalid=False,
+    max_errors=5
 ):
-    """Create and save a mixed-format grasp comparison figure."""
+    """Create a comparison figure for experiment predictions."""
 
     if not records:
-        raise ValueError("No predictions to visualize")
+
+        raise ValueError(
+            "No prediction records provided"
+        )
 
     if columns < 1:
-        raise ValueError("Columns must be positive")
 
-    columns = min(columns, len(records))
+        raise ValueError(
+            "Columns must be at least 1"
+        )
+
+    columns = min(
+        columns,
+        len(records)
+    )
 
     rows = math.ceil(
         len(records) / columns
@@ -152,9 +164,9 @@ def create_comparison(
         squeeze=False
     )
 
-    try:
+    axes = axes.flatten()
 
-        axes = axes.flatten()
+    try:
 
         for ax, record in zip(axes, records):
 
@@ -165,22 +177,37 @@ def create_comparison(
                 ground_truth=ground_truth,
                 show_ground_truth=show_ground_truth,
                 show_labels=show_labels,
-                show_diversity=show_diversity
+                show_diversity=show_diversity,
+                show_metrics=show_metrics,
+                show_invalid=show_invalid,
+                max_errors=max_errors
             )
 
-        # Hide unused plotting areas.
-
+        # Hide unused subplot axes
         for ax in axes[len(records):]:
 
-            ax.set_visible(False)
+            ax.set_axis_off()
 
-        image_id = records[0]["image_id"]
-        trial = records[0]["trial"]
-        model = records[0]["model"]
+        first_record = records[0]
+
+        image_id = first_record.get(
+            "image_id",
+            "Unknown"
+        )
+
+        trial = first_record.get(
+            "trial",
+            "Unknown"
+        )
+
+        model = first_record.get(
+            "model",
+            "Unknown"
+        )
 
         fig.suptitle(
             f"{image_id} | Trial {trial} | {model}",
-            fontsize=14
+            fontsize=12
         )
 
         fig.tight_layout(
@@ -205,7 +232,6 @@ def create_comparison(
         plt.close(fig)
 
     return output_path
-
 
 def main():
 
