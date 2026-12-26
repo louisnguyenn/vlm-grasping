@@ -186,7 +186,7 @@ def create_comparison(
         # Hide unused subplot axes
         for ax in axes[len(records):]:
 
-            ax.set_axis_off()
+            ax.set_visible(False)
 
         first_record = records[0]
 

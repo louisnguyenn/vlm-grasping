@@ -1,25 +1,21 @@
 import json
+import tempfile
+from tempfile import TemporaryDirectory
 import unittest
 
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-import matplotlib
-
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt
 import numpy as np
-
-from experiments.visualize_run import (
-    create_comparison
-)
+import matplotlib.pyplot as plt
 
 from src.prediction import (
     standardize_multi_grasp_prediction
 )
 
+from experiments.visualize_run import (
+    create_comparison
+)
 
 def make_candidate(x=100, y=100):
 
@@ -392,6 +388,359 @@ class TestMixedComparison(unittest.TestCase):
             original
         )
 
+class TestComparisonSummaryConfiguration(unittest.TestCase):
+
+    def setUp(self):
+
+        self.temp_dir = tempfile.TemporaryDirectory()
+
+        self.addCleanup(
+            self.temp_dir.cleanup
+        )
+
+        self.output_path = (
+            Path(self.temp_dir.name)
+            / "comparison.png"
+        )
+
+        self.image = np.zeros(
+            (480, 640, 3),
+            dtype=np.uint8
+        )
+
+        self.record = standardize_multi_grasp_prediction(
+            raw_response=json.dumps({
+                "grasps": [
+                    self.make_candidate(200, 200),
+                    self.make_candidate(-10, 200),
+                    self.make_candidate(350, 250)
+                ]
+            }),
+            image_width=640,
+            image_height=480,
+            requested_grasp_count=3
+        )
+
+        self.record.update({
+            "image_id": "synthetic",
+            "prompt_id": "SP01",
+            "trial": 1,
+            "model": "synthetic-test"
+        })
+
+    @staticmethod
+    def make_candidate(x, y):
+
+        return {
+            "corners": [
+                {"x": x, "y": y},
+                {"x": x + 20, "y": y},
+                {"x": x + 20, "y": y + 30},
+                {"x": x, "y": y + 30}
+            ]
+        }
+
+    @patch(
+        "experiments.visualize_run.plot_experiment_prediction"
+    )
+    def test_metrics_forwarding(self, mock_plot):
+
+        create_comparison(
+            self.image,
+            [self.record],
+            [],
+            self.output_path,
+            show_metrics=True
+        )
+
+        self.assertTrue(
+            mock_plot.call_args.kwargs["show_metrics"]
+        )
+
+    @patch(
+        "experiments.visualize_run.plot_experiment_prediction"
+    )
+    def test_invalid_forwarding(self, mock_plot):
+
+        create_comparison(
+            self.image,
+            [self.record],
+            [],
+            self.output_path,
+            show_invalid=True
+        )
+
+        self.assertTrue(
+            mock_plot.call_args.kwargs["show_invalid"]
+        )
+
+    @patch(
+        "experiments.visualize_run.plot_experiment_prediction"
+    )
+    def test_error_limit_forwarding(self, mock_plot):
+
+        create_comparison(
+            self.image,
+            [self.record],
+            [],
+            self.output_path,
+            max_errors=2
+        )
+
+        self.assertEqual(
+            mock_plot.call_args.kwargs["max_errors"],
+            2
+        )
+
+    @patch(
+        "experiments.visualize_run.plot_experiment_prediction"
+    )
+    def test_default_configuration(self, mock_plot):
+
+        create_comparison(
+            self.image,
+            [self.record],
+            [],
+            self.output_path
+        )
+
+        kwargs = mock_plot.call_args.kwargs
+
+        self.assertFalse(kwargs["show_metrics"])
+        self.assertFalse(kwargs["show_invalid"])
+        self.assertEqual(kwargs["max_errors"], 5)
+
+    @patch(
+        "experiments.visualize_run.plot_experiment_prediction"
+    )
+    def test_configuration_for_every_panel(self, mock_plot):
+
+        records = [
+            {
+                **self.record,
+                "prompt_id": prompt_id
+            }
+            for prompt_id in ["SP01", "SP02", "SP03", "SP04"]
+        ]
+
+        create_comparison(
+            self.image,
+            records,
+            [],
+            self.output_path,
+            show_ground_truth=False,
+            show_labels=False,
+            show_diversity=False,
+            show_metrics=True,
+            show_invalid=True,
+            max_errors=2
+        )
+
+        self.assertEqual(
+            mock_plot.call_count,
+            4
+        )
+
+        for call in mock_plot.call_args_list:
+
+            kwargs = call.kwargs
+
+            self.assertFalse(kwargs["show_ground_truth"])
+            self.assertFalse(kwargs["show_labels"])
+            self.assertFalse(kwargs["show_diversity"])
+            self.assertTrue(kwargs["show_metrics"])
+            self.assertTrue(kwargs["show_invalid"])
+            self.assertEqual(kwargs["max_errors"], 2)
+
+    @patch(
+        "matplotlib.figure.Figure.savefig",
+        autospec=True
+    )
+    def test_real_summary_rendering(self, mock_save):
+
+        create_comparison(
+            self.image,
+            [self.record],
+            [],
+            self.output_path,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        figure = mock_save.call_args.args[0]
+
+        texts = [
+            artist.get_text()
+            for artist in figure.axes[0].texts
+        ]
+
+        self.assertTrue(
+            any(
+                "Experimental summary" in text
+                for text in texts
+            )
+        )
+
+        self.assertTrue(
+            any(
+                "G2: Corner 1: x out of bounds" in text
+                for text in texts
+            )
+        )
+
+    @patch(
+        "matplotlib.figure.Figure.savefig",
+        autospec=True
+    )
+    def test_summaries_in_multiple_panels(self, mock_save):
+
+        records = [
+            {
+                **self.record,
+                "prompt_id": "SP01"
+            },
+            {
+                **self.record,
+                "prompt_id": "SP04"
+            }
+        ]
+
+        create_comparison(
+            self.image,
+            records,
+            [],
+            self.output_path,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        figure = mock_save.call_args.args[0]
+
+        self.assertEqual(
+            len(figure.axes),
+            2
+        )
+
+        for ax in figure.axes:
+
+            texts = [
+                artist.get_text()
+                for artist in ax.texts
+            ]
+
+            self.assertTrue(
+                any(
+                    "Experimental summary" in text
+                    for text in texts
+                )
+            )
+
+            self.assertTrue(
+                any(
+                    "Invalid predictions (1)" in text
+                    for text in texts
+                )
+            )
+
+    @patch(
+        "matplotlib.figure.Figure.savefig",
+        autospec=True
+    )
+    def test_mixed_format_compatibility(self, mock_save):
+
+        single_record = {
+            "image_id": "synthetic",
+            "prompt_id": "SP01",
+            "trial": 1,
+            "model": "synthetic-test",
+            "valid": False,
+            "status": "invalid_prediction",
+            "error": "Invalid geometry"
+        }
+
+        create_comparison(
+            self.image,
+            [single_record, self.record],
+            [],
+            self.output_path,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        figure = mock_save.call_args.args[0]
+
+        single_texts = [
+            artist.get_text()
+            for artist in figure.axes[0].texts
+        ]
+
+        multi_texts = [
+            artist.get_text()
+            for artist in figure.axes[1].texts
+        ]
+
+        self.assertFalse(
+            any(
+                "Experimental summary" in text
+                for text in single_texts
+            )
+        )
+
+        self.assertTrue(
+            any(
+                "Experimental summary" in text
+                for text in multi_texts
+            )
+        )
+
+    def test_actual_file_export(self):
+
+        result = create_comparison(
+            self.image,
+            [self.record],
+            [],
+            self.output_path,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        self.assertEqual(
+            result,
+            self.output_path
+        )
+
+        self.assertTrue(
+            self.output_path.is_file()
+        )
+
+        self.assertGreater(
+            self.output_path.stat().st_size,
+            0
+        )
+
+    def test_figure_closed_after_export(self):
+
+        figures_before = set(
+            plt.get_fignums()
+        )
+
+        create_comparison(
+            self.image,
+            [self.record],
+            [],
+            self.output_path,
+            show_metrics=True,
+            show_invalid=True
+        )
+
+        figures_after = set(
+            plt.get_fignums()
+        )
+
+        self.assertEqual(
+            figures_before,
+            figures_after
+        )
 
 if __name__ == "__main__":
 
