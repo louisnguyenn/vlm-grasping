@@ -572,7 +572,6 @@ def detect_prediction_format(record):
 
     return "single_grasp"
 
-
 def plot_experiment_prediction(
     ax,
     image,
@@ -580,9 +579,12 @@ def plot_experiment_prediction(
     ground_truth=None,
     show_ground_truth=True,
     show_labels=True,
-    show_diversity=True
+    show_diversity=True,
+    show_metrics=False,
+    show_invalid=False,
+    max_errors=5
 ):
-    """Automatically select the appropriate prediction renderer."""
+    """Dispatch a prediction record to its visualization function."""
 
     prediction_format = detect_prediction_format(
         record
@@ -597,7 +599,10 @@ def plot_experiment_prediction(
             ground_truth=ground_truth,
             show_ground_truth=show_ground_truth,
             show_labels=show_labels,
-            show_diversity=show_diversity
+            show_diversity=show_diversity,
+            show_metrics=show_metrics,
+            show_invalid=show_invalid,
+            max_errors=max_errors
         )
 
     return plot_prediction(
