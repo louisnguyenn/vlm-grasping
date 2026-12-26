@@ -679,3 +679,67 @@ def build_metrics_summary(record):
         lines.append("Tokens: N/A")
 
     return "\n".join(lines)
+
+def build_invalid_grasp_summary(
+    record,
+    max_errors=5
+):
+    """Build a readable summary of invalid grasp candidates."""
+
+    if not isinstance(record, dict):
+        raise ValueError(
+            "Prediction record must be a dictionary"
+        )
+
+    if type(max_errors) is not int or max_errors < 1:
+        raise ValueError(
+            "Maximum errors must be a positive integer"
+        )
+
+    grasps = record.get("grasps", [])
+
+    if not isinstance(grasps, list):
+        raise ValueError(
+            "Grasps must be a list"
+        )
+
+    invalid_grasps = [
+        candidate
+        for candidate in grasps
+        if candidate.get("valid") is False
+    ]
+
+    if not invalid_grasps:
+        return None
+
+    invalid_count = len(invalid_grasps)
+
+    lines = [
+        f"Invalid predictions ({invalid_count})"
+    ]
+
+    for candidate in invalid_grasps[:max_errors]:
+
+        grasp_id = candidate.get(
+            "grasp_id",
+            "?"
+        )
+
+        error = (
+            candidate.get("error")
+            or "Unknown validation error"
+        )
+
+        lines.append(
+            f"G{grasp_id}: {error}"
+        )
+
+    remaining = invalid_count - max_errors
+
+    if remaining > 0:
+
+        lines.append(
+            f"... and {remaining} more"
+        )
+
+    return "\n".join(lines)
