@@ -1,7 +1,10 @@
 import copy
 import unittest
+import json
 
 import matplotlib
+
+from src.prediction import (standardize_multi_grasp_prediction)
 
 matplotlib.use("Agg")
 
@@ -21,14 +24,14 @@ def make_record():
         "count_compliant": True,
         "structural_validity": 0.8,
         "valid_grasp_yield": 0.8,
+        "unique_grasp_yield": 0.6,
         "latency_sec": 12.5,
         "total_tokens": 2500,
         "diversity": {
             "unique_grasp_count": 3,
             "duplicate_grasp_count": 1,
             "duplicate_rate": 0.25,
-            "unique_grasp_rate": 0.75,
-            "unique_grasp_yield": 0.6
+            "unique_grasp_rate": 0.75
         }
     }
 
@@ -316,8 +319,102 @@ class TestMetricsSummary(unittest.TestCase):
             original
         )
 
+class TestMetricsPipelineIntegration(unittest.TestCase):
 
+    @staticmethod
+    def make_candidate(x, y):
+
+        return {
+            "corners": [
+                {"x": x, "y": y},
+                {"x": x + 20, "y": y},
+                {"x": x + 20, "y": y + 30},
+                {"x": x, "y": y + 30}
+            ]
+        }
+
+    def test_standardized_prediction_summary(self):
+
+        candidates = [
+            self.make_candidate(200, 200),
+            self.make_candidate(-10, 200),
+            self.make_candidate(202, 202),
+            self.make_candidate(350, 250),
+            self.make_candidate(400, 300)
+        ]
+
+        record = standardize_multi_grasp_prediction(
+            raw_response=json.dumps({
+                "grasps": candidates
+            }),
+            image_width=640,
+            image_height=480,
+            requested_grasp_count=5
+        )
+
+        summary = build_metrics_summary(record)
+
+        expected_lines = [
+            "Requested: 5",
+            "Returned: 5",
+            "Valid: 4",
+            "Invalid: 1",
+            "Count compliant: Yes",
+            "Structural validity: 80.0%",
+            "Valid grasp yield: 80.0%",
+            "Unique: 3",
+            "Duplicates: 1",
+            "Duplicate rate: 25.0%",
+            "Unique grasp rate: 75.0%",
+            "Unique grasp yield: 60.0%"
+        ]
+
+        for expected in expected_lines:
+
+            with self.subTest(expected=expected):
+
+                self.assertIn(
+                    expected,
+                    summary.splitlines()
+                )
+
+    def test_empty_prediction_summary(self):
+
+        record = standardize_multi_grasp_prediction(
+            raw_response=json.dumps({
+                "grasps": []
+            }),
+            image_width=640,
+            image_height=480,
+            requested_grasp_count=5
+        )
+
+        summary = build_metrics_summary(record)
+
+        expected_lines = [
+            "Requested: 5",
+            "Returned: 0",
+            "Valid: 0",
+            "Invalid: 0",
+            "Count compliant: No",
+            "Structural validity: N/A",
+            "Valid grasp yield: 0.0%",
+            "Unique: 0",
+            "Duplicates: 0",
+            "Duplicate rate: N/A",
+            "Unique grasp rate: N/A",
+            "Unique grasp yield: 0.0%"
+        ]
+
+        for expected in expected_lines:
+
+            with self.subTest(expected=expected):
+
+                self.assertIn(
+                    expected,
+                    summary.splitlines()
+                )
+                
 if __name__ == "__main__":
 
     unittest.main()
-    

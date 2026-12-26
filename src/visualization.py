@@ -649,7 +649,7 @@ def build_metrics_summary(record):
         ),
         "Unique grasp yield: "
         + format_percentage(
-            diversity.get("unique_grasp_yield")
+            record.get("unique_grasp_yield")
         )
     ]
 
