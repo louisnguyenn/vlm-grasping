@@ -211,7 +211,8 @@ def create_comparison(
         )
 
         fig.tight_layout(
-            rect=(0, 0, 1, 0.96)
+            rect=(0, 0, 1, 0.96),
+            h_pad=2.0
         )
 
         output_path = Path(output_path)
