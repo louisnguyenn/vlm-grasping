@@ -406,7 +406,10 @@ def plot_multi_grasp_prediction(
     ground_truth=None,
     show_ground_truth=True,
     show_labels=True,
-    show_diversity=True
+    show_diversity=True,
+    show_metrics=False,
+    show_invalid=False,
+    max_errors=5
 ):
     """Display an image with multiple grasp predictions."""
 
@@ -449,7 +452,27 @@ def plot_multi_grasp_prediction(
         fontsize=10
     )
 
-    if not drawn_ids:
+    # Draw experimental metrics
+    if show_metrics:
+
+        draw_metrics_summary(
+            ax,
+            record
+        )
+
+    # Draw individual validation errors
+    invalid_artist = None
+
+    if show_invalid:
+
+        invalid_artist = draw_invalid_grasp_summary(
+            ax,
+            record,
+            max_errors=max_errors
+        )
+
+    # Display a fallback message when no grasps are drawn
+    if not drawn_ids and invalid_artist is None:
 
         ax.text(
             0.5,
