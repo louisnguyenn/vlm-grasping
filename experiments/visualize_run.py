@@ -17,45 +17,90 @@ from src.dataset import CornellDataset
 from src.annotations import load_cornell_annotations
 from src.visualization import plot_experiment_prediction
 
-def parse_args():
+def parse_args(argv=None):
+    """Parse visualization command-line arguments."""
+
     parser = argparse.ArgumentParser(
-        description="Visualize completed VLM grasping experiments"
+        description="Visualize saved grasping experiments"
     )
 
     parser.add_argument(
         "--run-dir",
+        type=Path,
         required=True,
-        type=Path
+        help="Directory containing the saved experiment"
     )
 
     parser.add_argument(
         "--image-ids",
         nargs="+",
-        default=None
+        help="Filter predictions by image ID"
     )
 
     parser.add_argument(
         "--prompts",
         nargs="+",
         type=str.upper,
-        default=None
+        help="Filter predictions by prompt ID"
     )
 
     parser.add_argument(
         "--columns",
         type=int,
-        default=2
+        default=2,
+        help="Number of subplot columns"
     )
 
     parser.add_argument(
         "--hide-ground-truth",
-        action="store_true"
+        action="store_true",
+        help="Hide ground-truth rectangles"
     )
 
-    args = parser.parse_args()
+    parser.add_argument(
+        "--hide-labels",
+        action="store_true",
+        help="Hide grasp identifiers"
+    )
+
+    parser.add_argument(
+        "--hide-diversity",
+        action="store_true",
+        help="Disable diversity-specific styling"
+    )
+
+    parser.add_argument(
+        "--show-metrics",
+        action="store_true",
+        help="Display experimental metrics"
+    )
+
+    parser.add_argument(
+        "--show-invalid",
+        action="store_true",
+        help="Display candidate validation errors"
+    )
+
+    parser.add_argument(
+        "--max-errors",
+        type=int,
+        default=5,
+        help="Maximum number of displayed validation errors"
+    )
+
+    args = parser.parse_args(argv)
 
     if args.columns < 1:
-        parser.error("--columns must be positive")
+
+        parser.error(
+            "--columns must be at least 1"
+        )
+
+    if args.max_errors < 1:
+
+        parser.error(
+            "--max-errors must be at least 1"
+        )
 
     return args
 
@@ -234,9 +279,9 @@ def create_comparison(
 
     return output_path
 
-def main():
+def main(argv=None):
 
-    args = parse_args()
+    args = parse_args(argv)
 
     config, records = load_run(
         args.run_dir
@@ -297,13 +342,16 @@ def main():
 
         create_comparison(
             image=image,
-            records=group,
+            records=records,
             ground_truth=ground_truth,
             output_path=output_path,
             columns=args.columns,
-            show_ground_truth=(
-                not args.hide_ground_truth
-            )
+            show_ground_truth=not args.hide_ground_truth,
+            show_labels=not args.hide_labels,
+            show_diversity=not args.hide_diversity,
+            show_metrics=args.show_metrics,
+            show_invalid=args.show_invalid,
+            max_errors=args.max_errors
         )
 
         print(f"Saved: {output_path}")
