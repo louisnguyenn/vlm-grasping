@@ -222,6 +222,15 @@ class GeminiVLM(BaseVLM):
                     attempt
                 )
 
+                if delay > 300:
+                    print(
+                        f"  API requires a {delay:.1f}s wait. "
+                        "Stopping inference. Resume later.",
+                        flush=True
+                    )
+
+                    raise
+
                 print(
                     f"  API error {error.code} | "
                     f"Retry {attempt + 1}/"
