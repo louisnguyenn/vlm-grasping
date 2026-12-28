@@ -14,6 +14,12 @@ from src.dataset import (
     CornellDataset,
     CuratedCornellDataset
 )
+from src.resumption import (
+    load_existing_records, 
+    load_run_config, 
+    get_latest_records, 
+    get_pending_schedule
+)
 
 from src.logger import ExperimentLogger
 from src.models.gemini import GeminiVLM
@@ -111,6 +117,13 @@ def parse_args(argv=None):
     parser.add_argument(
         "--results-dir",
         default="results"
+    )
+
+    parser.add_argument(
+        "--resume",
+        type=Path,
+        default=None,
+        help="Resume an existing experimental run"
     )
 
     args = parser.parse_args(argv)
@@ -657,124 +670,191 @@ def calculate_summary(records, batch_time=None):
         "mean_total_tokens": average(token_counts)
     }
 
+def resume_experiment(run_dir):
+
+    config = load_run_config(run_dir)
+
+    records = load_existing_records(run_dir)
+
+    pending = get_pending_schedule(
+        config["schedule"],
+        records
+    )
+
+    dataset_class = (
+        CuratedCornellDataset
+        if config["dataset_type"] == "curated"
+        else CornellDataset
+    )
+
+    dataset = dataset_class(config["dataset"])
+
+    sample_lookup = {
+        sample["image_id"]: sample
+        for sample in dataset.samples
+    }
+
+    schedule = [
+        (
+            sample_lookup[task["image_id"]],
+            task["prompt_id"],
+            task["trial"]
+        )
+        for task in pending
+    ]
+
+    logger = ExperimentLogger(
+        resume_dir=run_dir
+    )
+
+    model = GeminiVLM(
+        model=config["model"]
+    )
+
+    print("\nResuming experiment")
+    print(f"Run ID: {logger.run_id}")
+    print(f"Original tasks: {len(config['schedule'])}")
+    print(f"Recorded attempts: {len(records)}")
+    print(f"Pending tasks: {len(schedule)}")
+
+    return (
+        config,
+        model,
+        logger,
+        schedule,
+        records
+    )
 
 def main(argv=None):
 
     args = parse_args(argv)
 
-    dataset_class = (
-        CuratedCornellDataset
-        if args.dataset_type == "curated"
-        else CornellDataset
-    )
+    if args.resume is not None:
 
-    dataset = dataset_class(args.dataset)
+        (
+            config,
+            model,
+            logger,
+            schedule,
+            records
+        ) = resume_experiment(args.resume)
 
-    samples = select_samples(
-        dataset=dataset,
-        sample_count=args.samples,
-        seed=args.seed,
-        image_ids=args.image_ids,
-        objects=args.objects,
-        samples_per_object=args.samples_per_object
-    )
+    else:
 
-    model = GeminiVLM(model=args.model)
+        dataset_class = (
+            CuratedCornellDataset
+            if args.dataset_type == "curated"
+            else CornellDataset
+        )
 
-    logger = ExperimentLogger(
-        results_dir=args.results_dir
-    )
+        dataset = dataset_class(args.dataset)
 
-    schedule = [
-        (sample, prompt_id, trial)
-        for sample in samples
-        for prompt_id in args.prompts
-        for trial in range(1, args.trials + 1)
-    ]
+        samples = select_samples(
+            dataset=dataset,
+            sample_count=args.samples,
+            seed=args.seed,
+            image_ids=args.image_ids,
+            objects=args.objects,
+            samples_per_object=args.samples_per_object
+        )
 
-    rng = random.Random(args.seed)
-    rng.shuffle(schedule)
+        model = GeminiVLM(model=args.model)
 
-    object_counts = Counter(
-        sample.get("object_name") or "unknown"
-        for sample in samples
-    )
+        logger = ExperimentLogger(
+            results_dir=args.results_dir
+        )
 
-    config = {
-        "run_id": logger.run_id,
-        "model": model.model,
-        "model_config": model.model_config,
-
-        "dataset": args.dataset,
-        "dataset_type": args.dataset_type,
-
-        "object_counts": dict(object_counts),
-
-        "prompts": args.prompts,
-        "seed": args.seed,
-        "samples": len(samples),
-        "grasp_count": args.grasp_count,
-        "trials_per_prompt": args.trials,
-        "total_requests": len(schedule),
-
-        "image_ids": [
-            sample["image_id"]
+        schedule = [
+            (sample, prompt_id, trial)
             for sample in samples
-        ],
-
-        "schedule": [
-            {
-                "image_id": sample["image_id"],
-                "object_name": sample.get("object_name"),
-                "prompt_id": prompt_id,
-                "trial": trial
-            }
-            for sample, prompt_id, trial in schedule
-        ],
-
-        "prompt_configs": {
-            prompt_id: get_prompt_config(prompt_id)
             for prompt_id in args.prompts
-        },
+            for trial in range(1, args.trials + 1)
+        ]
 
-        "geometry_validation": {
-            "angle_tolerance_deg": ANGLE_TOLERANCE_DEG,
-            "length_tolerance": LENGTH_TOLERANCE,
-            "jaw_edges": [[1, 2], [3, 4]]
-        },
+        rng = random.Random(args.seed)
+        rng.shuffle(schedule)
 
-        "diversity_thresholds": asdict(
-            DuplicateThresholds()
-        ),
+        object_counts = Counter(
+            sample.get("object_name") or "unknown"
+            for sample in samples
+        )
 
-        "accuracy_evaluation": {
-            "iou_threshold": IOU_THRESHOLD,
-            "iou_comparison": ">",
-            "angle_threshold_deg": ANGLE_THRESHOLD_DEG,
-            "angle_comparison": "<=",
-            "iou_method": "continuous_polygon",
-            "ground_truth_orientation": "first_edge",
-            "prediction_orientation": "jaw_midpoints"
+        config = {
+            "run_id": logger.run_id,
+            "model": model.model,
+            "model_config": model.model_config,
+
+            "dataset": args.dataset,
+            "dataset_type": args.dataset_type,
+            "object_counts": dict(object_counts),
+
+            "prompts": args.prompts,
+            "seed": args.seed,
+            "samples": len(samples),
+            "grasp_count": args.grasp_count,
+            "trials_per_prompt": args.trials,
+            "total_requests": len(schedule),
+
+            "image_ids": [
+                sample["image_id"]
+                for sample in samples
+            ],
+
+            "schedule": [
+                {
+                    "image_id": sample["image_id"],
+                    "object_name": sample.get("object_name"),
+                    "prompt_id": prompt_id,
+                    "trial": trial
+                }
+                for sample, prompt_id, trial in schedule
+            ],
+
+            "prompt_configs": {
+                prompt_id: get_prompt_config(prompt_id)
+                for prompt_id in args.prompts
+            },
+
+            "geometry_validation": {
+                "angle_tolerance_deg": ANGLE_TOLERANCE_DEG,
+                "length_tolerance": LENGTH_TOLERANCE,
+                "jaw_edges": [[1, 2], [3, 4]]
+            },
+
+            "diversity_thresholds": asdict(
+                DuplicateThresholds()
+            ),
+
+            "accuracy_evaluation": {
+                "iou_threshold": IOU_THRESHOLD,
+                "iou_comparison": ">",
+                "angle_threshold_deg": ANGLE_THRESHOLD_DEG,
+                "angle_comparison": "<=",
+                "iou_method": "continuous_polygon",
+                "ground_truth_orientation": "first_edge",
+                "prediction_orientation": "jaw_midpoints"
+            }
         }
-    }
 
-    save_json(
-        logger.run_dir / "config.json",
-        config
-    )
+        save_json(
+            logger.run_dir / "config.json",
+            config
+        )
 
-    print("\nStarting experiment")
+        records = []
+
+    grasp_count = config["grasp_count"]
+    prompts = config["prompts"]
+    object_counts = config["object_counts"]
+
+    print("\nStarting experimental session")
     print(f"Run ID: {logger.run_id}")
     print(f"Model: {model.model}")
-    print(f"Images: {len(samples)}")
-    print(f"Objects: {dict(object_counts)}")
-    print(f"Prompts: {args.prompts}")
-    print(f"Grasps per request: {args.grasp_count}")
-    print(f"Trials: {args.trials}")
-    print(f"Total requests: {len(schedule)}")
+    print(f"Prompts: {prompts}")
+    print(f"Grasps per request: {grasp_count}")
+    print(f"Pending tasks: {len(schedule)}")
     print(f"Output: {logger.run_dir}\n")
 
-    records = []
     interrupted = False
 
     batch_start = time.perf_counter()
@@ -801,7 +881,7 @@ def main(argv=None):
                 sample=sample,
                 prompt_id=prompt_id,
                 trial=trial,
-                grasp_count=args.grasp_count
+                grasp_count=grasp_count
             )
 
             saved_record = logger.log(record)
@@ -827,6 +907,18 @@ def main(argv=None):
                     f"{record['evaluation_error']}"
                 )
 
+            if record["status"] == "inference_error":
+
+                interrupted = True
+
+                print(
+                    "\nInference failed after retry handling. "
+                    "Stopping to preserve API quota. "
+                    "Resume this experiment later."
+                )
+
+                break
+
     except KeyboardInterrupt:
 
         interrupted = True
@@ -838,25 +930,56 @@ def main(argv=None):
             time.perf_counter() - batch_start
         )
 
+        latest_records = get_latest_records(records)
+
         summary = calculate_summary(
-            records,
-            batch_time
+            latest_records,
+            batch_time=None
         )
 
-        summary["planned_trials"] = len(schedule)
+        pending = get_pending_schedule(
+            config["schedule"],
+            records
+        )
+
+        summary["planned_trials"] = len(
+            config["schedule"]
+        )
+
+        summary["recorded_attempts"] = len(records)
+
+        summary["completed_tasks"] = (
+            len(config["schedule"]) - len(pending)
+        )
+
+        summary["pending_tasks"] = len(pending)
+
+        summary["session_time_sec"] = batch_time
+
         summary["interrupted"] = interrupted
+
+        summary["experiment_complete"] = (
+            len(pending) == 0
+        )
+
+        summary["attempt_status_counts"] = dict(
+            Counter(
+                record["status"]
+                for record in records
+            )
+        )
 
         summary["by_prompt"] = {
             prompt_id: calculate_summary([
-                record for record in records
+                record for record in latest_records
                 if record["prompt_id"] == prompt_id
             ])
-            for prompt_id in args.prompts
+            for prompt_id in prompts
         }
 
         summary["by_object"] = {
             object_name: calculate_summary([
-                record for record in records
+                record for record in latest_records
                 if (
                     record.get("object_name") or "unknown"
                 ) == object_name
@@ -867,7 +990,7 @@ def main(argv=None):
         summary["by_prompt_and_object"] = {
             prompt_id: {
                 object_name: calculate_summary([
-                    record for record in records
+                    record for record in latest_records
                     if record["prompt_id"] == prompt_id
                     and (
                         record.get("object_name")
@@ -876,7 +999,7 @@ def main(argv=None):
                 ])
                 for object_name in object_counts
             }
-            for prompt_id in args.prompts
+            for prompt_id in prompts
         }
 
         save_json(
@@ -886,12 +1009,12 @@ def main(argv=None):
 
         logger.export_csv()
 
-        print("\nExperiment summary:")
-        print(json.dumps(summary, indent=4))
-
-        print(
-            f"\nResults saved to: {logger.run_dir}"
-        )
+        print("\nExperiment progress:")
+        print(f"Completed: {summary['completed_tasks']}")
+        print(f"Pending: {summary['pending_tasks']}")
+        print(f"Attempts: {summary['recorded_attempts']}")
+        print(f"Session time: {batch_time:.2f}s")
+        print(f"\nResults saved to: {logger.run_dir}")
 
 
 if __name__ == "__main__":
