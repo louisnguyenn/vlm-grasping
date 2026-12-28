@@ -83,60 +83,60 @@ class ExperimentLogger:
         "evaluation_error",
     ]
 
-def __init__(
-    self,
-    results_dir="results",
-    run_id=None,
-    resume_dir=None
-):
+    def __init__(
+        self,
+        results_dir="results",
+        run_id=None,
+        resume_dir=None
+    ):
 
-    if resume_dir is not None:
+        if resume_dir is not None:
 
-        self.run_dir = Path(resume_dir)
+            self.run_dir = Path(resume_dir)
 
-        if not self.run_dir.is_dir():
-            raise FileNotFoundError(
-                f"Run directory not found: {self.run_dir}"
+            if not self.run_dir.is_dir():
+                raise FileNotFoundError(
+                    f"Run directory not found: {self.run_dir}"
+                )
+
+            self.run_id = self.run_dir.name
+
+        else:
+
+            self.run_id = (
+                run_id or self.generate_run_id()
             )
 
-        self.run_id = self.run_dir.name
-
-    else:
-
-        self.run_id = (
-            run_id or self.generate_run_id()
-        )
-
-        self.run_dir = (
-            Path(results_dir) / self.run_id
-        )
-
-        self.run_dir.mkdir(
-            parents=True,
-            exist_ok=False
-        )
-
-    self.jsonl_path = (
-        self.run_dir / "predictions.jsonl"
-    )
-
-    self.csv_path = (
-        self.run_dir / "predictions.csv"
-    )
-
-    if resume_dir is not None:
-
-        if not self.jsonl_path.is_file():
-            raise FileNotFoundError(
-                f"Missing predictions: {self.jsonl_path}"
+            self.run_dir = (
+                Path(results_dir) / self.run_id
             )
 
-        self.export_csv()
+            self.run_dir.mkdir(
+                parents=True,
+                exist_ok=False
+            )
 
-    else:
+        self.jsonl_path = (
+            self.run_dir / "predictions.jsonl"
+        )
 
-        self.jsonl_path.touch()
-        self.initialize_csv()
+        self.csv_path = (
+            self.run_dir / "predictions.csv"
+        )
+
+        if resume_dir is not None:
+
+            if not self.jsonl_path.is_file():
+                raise FileNotFoundError(
+                    f"Missing predictions: {self.jsonl_path}"
+                )
+
+            self.export_csv()
+
+        else:
+
+            self.jsonl_path.touch()
+            self.initialize_csv()
 
     @staticmethod
     def generate_run_id():
