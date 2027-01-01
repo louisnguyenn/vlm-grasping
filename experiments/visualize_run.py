@@ -16,6 +16,7 @@ from PIL import Image
 from src.dataset import CornellDataset
 from src.annotations import load_cornell_annotations
 from src.visualization import plot_experiment_prediction
+from src.resumption import get_latest_records
 
 def parse_args(argv=None):
     """Parse visualization command-line arguments."""
@@ -286,6 +287,8 @@ def main(argv=None):
     config, records = load_run(
         args.run_dir
     )
+
+    records = get_latest_records(records)
 
     dataset = CornellDataset(
         config["dataset"]
