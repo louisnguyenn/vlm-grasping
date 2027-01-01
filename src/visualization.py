@@ -437,18 +437,27 @@ def plot_multi_grasp_prediction(
         show_diversity=show_diversity
     )
 
-    prompt_id = record.get(
-        "prompt_id",
-        "Unknown"
-    )
+    prompt_id = record.get("prompt_id", "Unknown")
+    status = record.get("status", "unknown")
 
-    status = record.get(
-        "status",
-        "Unknown"
-    )
+    accuracy = record.get("accuracy")
+
+    if accuracy is not None:
+
+        if record.get("valid_grasp_count", 0) == 0:
+            result = "Invalid geometry"
+
+        elif accuracy["image_success"]:
+            result = "Grasp matched"
+
+        else:
+            result = "No grasp match"
+
+    else:
+        result = status
 
     ax.set_title(
-        f"{prompt_id} | {status}",
+        f"{prompt_id} | {result}",
         fontsize=10
     )
 
