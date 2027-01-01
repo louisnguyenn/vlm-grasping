@@ -159,6 +159,27 @@ def draw_prediction(ax, record):
     return True
 
 
+def prediction_title(record):
+    """Keep structural validity independent of saved benchmark success."""
+    accuracy = record.get("accuracy") or {}
+    count = record.get("valid_grasp_count", accuracy.get("valid_grasp_count"))
+    if count is not None:
+        structure = f"{count} structurally valid"
+    elif record.get("valid") is not None:
+        structure = "Structurally valid" if record["valid"] else "Structurally invalid"
+    else:
+        structure = record.get("status") or "Validity N/A"
+
+    outcome = {True: "match", False: "no match"}.get(accuracy.get("image_success"), "N/A")
+    return f"{record.get('prompt_id', 'Unknown')} | {structure} | Benchmark: {outcome}"
+
+
+def diagnostic_line(message):
+    """Bound each displayed error, including unbroken model or API text."""
+    line = " ".join(str(message).split())
+    return line if len(line) <= 54 else line[:51] + "..."
+
+
 def plot_prediction(
     ax,
     image,
@@ -190,12 +211,7 @@ def plot_prediction(
         record
     )
 
-    prompt_id = record.get("prompt_id", "Unknown")
-    status = record.get("status", "Unknown")
-
-    title_lines = [
-        f"{prompt_id} | {status}"
-    ]
+    title_lines = [prediction_title(record)]
 
     latency = record.get("latency_sec")
     tokens = record.get("total_tokens")
@@ -226,13 +242,15 @@ def plot_prediction(
         ax.text(
             0.5,
             0.05,
-            error,
+            diagnostic_line(error),
+            parse_math=False,
+            fontfamily="monospace",
+            clip_on=True,
             transform=ax.transAxes,
             horizontalalignment="center",
             verticalalignment="bottom",
             color="white",
             fontsize=8,
-            wrap=True,
             bbox={
                 "facecolor": "#b91c1c",
                 "alpha": 0.85,
@@ -437,29 +455,7 @@ def plot_multi_grasp_prediction(
         show_diversity=show_diversity
     )
 
-    prompt_id = record.get("prompt_id", "Unknown")
-    status = record.get("status", "unknown")
-
-    accuracy = record.get("accuracy")
-
-    if accuracy is not None:
-
-        if record.get("valid_grasp_count", 0) == 0:
-            result = "Invalid geometry"
-
-        elif accuracy["image_success"]:
-            result = "Grasp matched"
-
-        else:
-            result = "No grasp match"
-
-    else:
-        result = status
-
-    ax.set_title(
-        f"{prompt_id} | {result}",
-        fontsize=10
-    )
+    ax.set_title(prediction_title(record), fontsize=10)
 
     # Draw experimental metrics
     if show_metrics:
@@ -640,80 +636,49 @@ def build_metrics_summary(record):
 
     diversity = record.get("diversity") or {}
 
-    count_compliant = record.get(
-        "count_compliant"
+    accuracy = record.get("accuracy") or {}
+    matches = [
+        (item.get("evaluation") or {}).get("best_successful_match")
+        for item in accuracy.get("grasps") or []
+    ]
+    best = max(
+        (match for match in matches if match and match.get("iou") is not None),
+        key=lambda match: match["iou"],
+        default={}
     )
 
-    if count_compliant is True:
+    def number(value, spec="", suffix=""):
+        return "N/A" if value is None else format(value, spec) + suffix
 
-        compliance_text = "Yes"
-
-    elif count_compliant is False:
-
-        compliance_text = "No"
-
-    else:
-
-        compliance_text = "N/A"
-
+    yes_no = {True: "Yes", False: "No"}
     lines = [
         "Experimental summary",
+        f"Requested: {number(record.get('requested_grasp_count'))}",
+        f"Returned: {number(record.get('returned_grasp_count'))}",
+        f"Valid: {number(record.get('valid_grasp_count'))}",
+        f"Invalid: {number(record.get('invalid_grasp_count'))}",
+        f"Count compliant: {yes_no.get(record.get('count_compliant'), 'N/A')}",
+        f"Structural validity: {format_percentage(record.get('structural_validity'))}",
+        f"Valid grasp yield: {format_percentage(record.get('valid_grasp_yield'))}",
         "",
-        f"Requested: {record.get('requested_grasp_count', 'N/A')}",
-        f"Returned: {record.get('returned_grasp_count', 'N/A')}",
-        f"Valid: {record.get('valid_grasp_count', 'N/A')}",
-        f"Invalid: {record.get('invalid_grasp_count', 'N/A')}",
-        f"Count compliant: {compliance_text}",
+        "Benchmark",
+        f"Successful grasps: {number(accuracy.get('successful_grasp_count'))}",
+        f"Grasp precision: {format_percentage(accuracy.get('grasp_precision'))}",
+        f"Image success: {yes_no.get(accuracy.get('image_success'), 'N/A')}",
+        f"Mean best IoU: {number(accuracy.get('mean_best_iou'), '.3f')}",
+        f"Mean angle error at best IoU: {number(accuracy.get('mean_angular_error_deg'), '.1f', '°')}",
+        f"Best successful IoU: {number(best.get('iou'), '.3f')}",
+        f"Same match angle error: {number(best.get('angular_error_deg'), '.1f', '°')}",
+        f"Annotation coverage: {format_percentage(accuracy.get('annotation_coverage'))}",
         "",
-        "Structural validity: "
-        + format_percentage(
-            record.get("structural_validity")
-        ),
-        "Valid grasp yield: "
-        + format_percentage(
-            record.get("valid_grasp_yield")
-        ),
-        "",
-        f"Unique: {diversity.get('unique_grasp_count', 'N/A')}",
-        f"Duplicates: {diversity.get('duplicate_grasp_count', 'N/A')}",
-        "Duplicate rate: "
-        + format_percentage(
-            diversity.get("duplicate_rate")
-        ),
-        "Unique grasp rate: "
-        + format_percentage(
-            diversity.get("unique_grasp_rate")
-        ),
-        "Unique grasp yield: "
-        + format_percentage(
-            record.get("unique_grasp_yield")
-        )
+        f"Unique: {number(diversity.get('unique_grasp_count'))}",
+        f"Duplicates: {number(diversity.get('duplicate_grasp_count'))}",
+        f"Duplicate rate: {format_percentage(diversity.get('duplicate_rate'))}",
+        f"Unique grasp rate: {format_percentage(diversity.get('unique_grasp_rate'))}",
+        f"Unique grasp yield: {format_percentage(record.get('unique_grasp_yield'))}",
+        f"Latency: {number(record.get('latency_sec'), '.2f', ' s')}",
+        f"Tokens: {number(record.get('total_tokens'), ',')}"
     ]
-
-    latency = record.get("latency_sec")
-    tokens = record.get("total_tokens")
-
-    lines.append("")
-
-    if latency is not None:
-
-        lines.append(
-            f"Latency: {latency:.2f} s"
-        )
-
-    else:
-
-        lines.append("Latency: N/A")
-
-    if tokens is not None:
-
-        lines.append(
-            f"Tokens: {tokens:,}"
-        )
-
-    else:
-
-        lines.append("Tokens: N/A")
 
     return "\n".join(lines)
 
@@ -768,7 +733,7 @@ def build_invalid_grasp_summary(
         )
 
         lines.append(
-            f"G{grasp_id}: {error}"
+            diagnostic_line(f"G{grasp_id}: {error}")
         )
 
     remaining = invalid_count - max_errors
@@ -790,6 +755,7 @@ def draw_metrics_summary(ax, record):
         0.02,
         0.98,
         summary,
+        clip_on=True,
         transform=ax.transAxes,
         horizontalalignment="left",
         verticalalignment="top",
@@ -823,6 +789,9 @@ def draw_invalid_grasp_summary(
         0.02,
         0.02,
         summary,
+        fontfamily="monospace",
+        parse_math=False,
+        clip_on=True,
         transform=ax.transAxes,
         horizontalalignment="left",
         verticalalignment="bottom",

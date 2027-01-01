@@ -75,7 +75,9 @@ def main():
 
         # Test grouping by image and trial.
 
-        groups = group_predictions(records)
+        failed = dict(records[3], status="inference_error", valid=None)
+        groups = group_predictions([failed, *records])
+        assert groups[("image1", 1)][0] == records[3]
 
         assert len(groups) == 3
 

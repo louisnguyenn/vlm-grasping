@@ -1,5 +1,4 @@
 import argparse
-import json
 import math
 
 from collections import defaultdict
@@ -15,8 +14,8 @@ from PIL import Image
 
 from src.dataset import CornellDataset
 from src.annotations import load_cornell_annotations
-from src.visualization import plot_experiment_prediction
-from src.resumption import get_latest_records
+from src.visualization import draw_metrics_summary, plot_experiment_prediction
+from src.resumption import get_latest_records, load_existing_records, load_run_config
 
 def parse_args(argv=None):
     """Parse visualization command-line arguments."""
@@ -109,25 +108,7 @@ def parse_args(argv=None):
 def load_run(run_dir):
     """Load configuration and prediction records."""
 
-    run_dir = Path(run_dir)
-
-    with (run_dir / "config.json").open(
-        encoding="utf-8"
-    ) as file:
-
-        config = json.load(file)
-
-    with (run_dir / "predictions.jsonl").open(
-        encoding="utf-8"
-    ) as file:
-
-        records = [
-            json.loads(line)
-            for line in file
-            if line.strip()
-        ]
-
-    return config, records
+    return load_run_config(run_dir), load_existing_records(run_dir)
 
 
 def group_predictions(
@@ -135,11 +116,11 @@ def group_predictions(
     image_ids=None,
     prompt_ids=None
 ):
-    """Group predictions by image ID and trial."""
+    """Group the latest attempt per task by image ID and trial."""
 
     groups = defaultdict(list)
 
-    for record in records:
+    for record in get_latest_records(records):
 
         image_id = record["image_id"]
         prompt_id = record["prompt_id"]
@@ -203,18 +184,28 @@ def create_comparison(
         len(records) / columns
     )
 
+    # Reserve a separate column for metrics so they never obscure a grasp.
+    widths = [6, 3] if show_metrics else [6]
     fig, axes = plt.subplots(
         rows,
-        columns,
-        figsize=(6 * columns, 5 * rows),
+        columns * len(widths),
+        width_ratios=widths * columns,
+        figsize=(sum(widths) * columns, 5 * rows),
         squeeze=False
     )
 
-    axes = axes.flatten()
-
     try:
+        for index, panels in enumerate(axes.reshape(-1, len(widths))):
+            if index >= len(records):
+                for panel in panels:
+                    panel.set_visible(False)
+                continue
 
-        for ax, record in zip(axes, records):
+            record = records[index]
+            ax = panels[0]
+            if show_metrics:
+                panels[1].set_axis_off()
+                draw_metrics_summary(panels[1], record)
 
             plot_experiment_prediction(
                 ax=ax,
@@ -224,15 +215,9 @@ def create_comparison(
                 show_ground_truth=show_ground_truth,
                 show_labels=show_labels,
                 show_diversity=show_diversity,
-                show_metrics=show_metrics,
                 show_invalid=show_invalid,
                 max_errors=max_errors
             )
-
-        # Hide unused subplot axes
-        for ax in axes[len(records):]:
-
-            ax.set_visible(False)
 
         first_record = records[0]
 
@@ -287,8 +272,6 @@ def main(argv=None):
     config, records = load_run(
         args.run_dir
     )
-
-    records = get_latest_records(records)
 
     dataset = CornellDataset(
         config["dataset"]

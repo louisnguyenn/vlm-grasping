@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from src.visualization import (
+    prediction_title,
     format_percentage,
     build_metrics_summary,
     build_invalid_grasp_summary,
@@ -89,6 +90,47 @@ class TestPercentageFormatting(unittest.TestCase):
 
 
 class TestMetricsSummary(unittest.TestCase):
+
+    def test_saved_match_pair(self):
+        record = make_record()
+        record["accuracy"] = {
+            "image_success": True,
+            "successful_grasp_count": 2,
+            "grasp_precision": 0.5,
+            "annotation_coverage": 0.25,
+            "mean_best_iou": 0.71,
+            "mean_angular_error_deg": 53.2,
+            "grasps": [
+                {"evaluation": None},
+                {"evaluation": {"best_successful_match": None}},
+                {"evaluation": {"best_successful_match": {
+                    "iou": 0.42, "angular_error_deg": 12.0
+                }}},
+                {"evaluation": {"best_successful_match": {
+                    "iou": 0.56, "angular_error_deg": 24.0
+                }}}
+            ]
+        }
+        summary = build_metrics_summary(record)
+        for line in [
+            "Successful grasps: 2",
+            "Grasp precision: 50.0%",
+            "Image success: Yes",
+            "Mean best IoU: 0.710",
+            "Mean angle error at best IoU: 53.2°",
+            "Best successful IoU: 0.560",
+            "Same match angle error: 24.0°",
+            "Annotation coverage: 25.0%"
+        ]:
+            self.assertIn(line, summary.splitlines())
+
+    def test_missing_evaluation_and_miss(self):
+        record = dict(make_record(), status="success", accuracy=None)
+        self.assertIn("4 structurally valid | Benchmark: N/A", prediction_title(record))
+        self.assertIn("Image success: N/A", build_metrics_summary(record))
+        record["accuracy"] = {"image_success": False, "grasp_precision": None}
+        self.assertIn("Benchmark: no match", prediction_title(record))
+        self.assertIn("Grasp precision: N/A", build_metrics_summary(record))
 
     def test_count_metrics(self):
 
