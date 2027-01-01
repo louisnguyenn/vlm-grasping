@@ -1,425 +1,206 @@
 # VLM-Grasping
 
-Language-guided robotic grasp prediction and systematic evaluation of vision-language models through prompt engineering, deterministic geometric reconstruction, and reproducible experimentation.
+Language-guided robotic grasp prediction and systematic evaluation of vision-language models (VLMs) through controlled prompting, deterministic geometry and reproducible experimentation.
 
 ## Overview
 
-VLM-Grasping is an ongoing research project at the Manufacturing and Intelligent Systems (MIS) Lab at the University of Guelph, investigating the integration of vision-language models (VLMs) into robotic grasp planning.
+Ongoing undergraduate research at the Manufacturing and Intelligent Systems (MIS) Lab, University of Guelph, supervised by Dr. Sheng Yang. The current phase investigates how object-conditioned prompting affects 2D parallel-jaw grasp prediction using Google Gemini and Cornell grasp annotations.
 
-The project explores how natural language instructions and visual information can be translated into geometric grasp representations, enabling robots to interpret human instructions and identify suitable object grasping configurations.
+## Research objectives
 
-The current research focuses on systematically investigating how different prompting strategies influence grasp localization, geometric accuracy, prediction consistency, inference latency, and token consumption.
-
-The framework currently utilizes Google Gemini for semantic reasoning and spatial localization, combined with deterministic geometric computation, automated experimentation, and ground-truth visualization.
-
-## Research Objectives
-
-- Investigate the capabilities and limitations of VLMs in robotic grasp prediction.
-- Evaluate the influence of prompt engineering on grasp localization, accuracy, and consistency.
-- Investigate pixel-based, normalized, contact-point, and four-corner spatial representations.
-- Separate semantic reasoning from deterministic geometric computation.
-- Develop a reproducible experimental framework for controlled prompting experiments.
-- Benchmark predicted grasps against annotated ground-truth grasp rectangles.
-- Investigate trade-offs between prediction accuracy, inference latency, and token consumption.
-- Develop a model-independent framework for integrating and evaluating multiple VLMs.
+- Compare prompting strategies under controlled experimental conditions.
+- Investigate spatial representations, grasp localization, orientation and geometric validity.
+- Evaluate single- and multiple-grasp predictions against positive annotations.
+- Measure accuracy, diversity, latency and token consumption.
+- Establish a reusable framework for future cross-model comparisons.
 
 ## Methodology
 
-The proposed approach separates semantic and spatial reasoning from deterministic geometric computation and quantitative evaluation.
-
 ```mermaid
 flowchart TD
-    A[RGB Image] --> D[Vision-Language Model]
-    B[Natural Language Instruction] --> C[Prompt Configuration]
-    C --> D
-    D --> E[Raw Model Response]
-    E --> F[JSON Parsing]
-    F --> G[Spatial and Geometric Validation]
-    G --> H[Deterministic Grasp Reconstruction]
-    G --> L[Experiment Logger]
-    H --> L
-    H --> I[Grasp Visualization]
-    H --> J[Ground-Truth Evaluation - Planned]
-    K[Cornell Grasp Annotations] --> I
-    K --> J
-    D --> M[Inference Metadata]
-    M --> L
-    L --> N[Experimental Results]
-    J --> O[Performance Analysis - Planned]
-    N --> O
+    A[RGB image] --> C[VLM inference]
+    B[Object-conditioned prompt] --> C
+    C --> D[Raw response and metadata]
+    D --> E[Parsing and geometry validation]
+    E --> F[Standardized grasps]
+    F --> G[Diversity analysis]
+    F --> H[Accuracy evaluation]
+    I[Cornell positive annotations] --> H
+    D --> J[Experiment records]
+    E --> J
+    G --> J
+    H --> J
+    J --> K[Summaries and visualization]
 ```
 
-The VLM receives an RGB image and a natural language instruction and generates a structured spatial prediction.
+The model predicts ordered rectangle corners. Deterministic geometry derives the centre, closing orientation, opening width and jaw length. Original corners are retained for continuous polygon IoU and visualization. Invalid predictions remain recorded failures; they are not silently repaired.
 
-The prediction is parsed, validated, and converted into a standardized geometric grasp representation consisting of:
+## Prompt engineering
 
-- Grasp centre (x, y).
-- Gripper closing orientation.
-- Gripper opening width.
-- Grasp rectangle height.
-- Original predicted corner coordinates, where available.
+Historical development prompts P1–P4 investigated unstructured output, pixel geometry, normalized geometry and normalized contact points. The current SP matrix is object-conditioned and cumulative:
 
-The framework supports both direct geometric predictions and deterministic reconstruction from spatial coordinates.
-
-The current controlled prompting experiments utilize a common four-corner grasp rectangle representation to maintain consistent output requirements across prompting strategies.
-
-Original predicted corners are preserved for subsequent geometric evaluation and visualization.
-
-## Prompt Engineering
-
-### Preliminary Spatial Representation Experiments
-
-Four initial prompting strategies were developed to investigate different spatial representations and reconstruction methods.
-
-| ID | Strategy | Description |
-|---|---|---|
-| P1 | Basic zero-shot | Natural language grasp prediction without explicit output constraints |
-| P2 | Structured pixel coordinates | Direct prediction of pixel-based grasp parameters |
-| P3 | Structured normalized geometry | Direct geometric prediction using normalized coordinates |
-| P4 | Normalized contact points | Contact-point prediction with deterministic geometric reconstruction |
-
-These strategies established the preliminary infrastructure for structured VLM inference, coordinate conversion, and grasp reconstruction.
-
-### Controlled Prompting Experiments
-
-The current research utilizes a configuration-driven prompt inclusion matrix to systematically investigate the influence of individual and cumulative prompting instructions.
-
-The initial cumulative prompting experiment investigates spoon grasping using four configurations.
-
-| ID | Generate Grasp | Gravitational Centre | Contact Points | Handle Constraint |
+| ID | Generate grasp | Gravitational centre | Contact points | Graspable region |
 |---|:---:|:---:|:---:|:---:|
 | SP01 | Yes | — | — | — |
 | SP02 | Yes | Yes | — | — |
 | SP03 | Yes | Yes | Yes | — |
 | SP04 | Yes | Yes | Yes | Yes |
 
-All four configurations utilize a common output representation consisting of four ordered grasp rectangle corners in original image pixel coordinates.
+All current configurations use ordered corners in original image pixel coordinates. SP04 previously used a spoon-specific handle instruction; historical SP results are not directly interchangeable with the current matrix. Multiple-grasp requests are supported with a separate array output template. Prompt wording, model, image set, grasp count and evaluation criteria must be controlled within each comparison.
 
-The experimental design aims to isolate the influence of prompting instructions while maintaining consistent images, model selection, output representation, and evaluation criteria.
-
-Additional prompting experiments are planned to investigate:
-
-- Output restrictions and response efficiency.
-- Action-oriented instruction wording.
-- Object geometry and orientation awareness.
-- Gripper-specific physical constraints.
-- Human-guided and example-based prompting.
-- Combined prompting strategies.
-
-## Grasp Representation
-
-The current experimental framework utilizes four ordered corner points to represent a two-dimensional parallel-jaw grasp rectangle.
+Single-grasp response example:
 
 ```json
-{
-    "grasp": {
-        "corners": [
-            {"x": 250, "y": 265},
-            {"x": 290, "y": 262},
-            {"x": 292, "y": 292},
-            {"x": 252, "y": 295}
-        ]
-    }
-}
+{"grasp":{"corners":[{"x":250,"y":265},{"x":290,"y":262},{"x":292,"y":292},{"x":252,"y":295}]}}
 ```
 
-Deterministic geometric computation is used to derive the grasp centre, gripper closing orientation, opening width, and rectangle height.
-
-The validation pipeline evaluates:
-
-- JSON structure and numeric validity.
-- Image coordinate boundaries.
-- Corner uniqueness.
-- Polygon ordering and convexity.
-- Rectangle degeneracy.
-- Adjacent-edge perpendicularity.
-- Opposite-edge parallelism.
-- Opposite-edge length consistency.
-
-Approximate rectangular predictions are accepted within configurable geometric tolerances.
-
-Structurally invalid predictions are recorded as experimental failures rather than silently corrected or discarded.
-
-## Experimental Framework
-
-The automated experimental pipeline supports:
-
-- Configuration-driven prompting strategies.
-- Reproducible dataset sampling.
-- Explicit image selection.
-- Multiple prompting configurations per image.
-- Repeated inference trials.
-- Seeded randomization of execution order.
-- Structured prediction validation.
-- Inference latency and end-to-end execution timing.
-- Input, output, thinking, and total token tracking when available.
-- Raw model response preservation.
-- Experiment configuration and metadata logging.
-- Automatic summary statistics.
-- Automated comparison visualization.
-
-Each experimental run produces an independent results directory.
-
-```text
-results/
-└── <run_id>/
-    ├── config.json
-    ├── predictions.jsonl
-    ├── predictions.csv
-    ├── summary.json
-    └── visualizations/
-        └── <image_id>_trial_<number>.png
-```
-
-JSONL serves as the primary experimental record, preserving raw responses, structured predictions, original grasp corners, inference metadata, and failure information.
-
-CSV provides a flattened representation suitable for statistical analysis and comparison.
+Corners 1–2 and 3–4 represent opposing jaw edges. Validation checks numeric finiteness, bounds, uniqueness, convex ordering, nondegeneracy, approximate perpendicularity, parallelism and opposite-edge length consistency. Default angular and relative length tolerances are 15 degrees and 20%.
 
 ## Dataset
 
-The Cornell Grasping Dataset is utilized for preliminary experimentation and planned quantitative benchmarking.
+Cornell RGB images are supplied to the VLM; positive annotations are reserved for evaluation. The original local collection contains 885 matched RGB/positive-annotation pairs. The curated subset contains 47 matched samples:
 
-The dataset provides:
-
-- RGB images.
-- Depth and point cloud data.
-- Positive grasp annotations.
-- Negative grasp annotations.
-
-The current local dataset contains 896 RGB images and 885 positive grasp annotation files.
-
-The initial cumulative prompting experiments utilize samples from the `data/cornell/04/` subset, with a particular focus on spoon grasping.
-
-RGB images are provided to the VLM, while positive ground-truth grasp annotations are reserved for visualization and evaluation.
-
-The framework automatically associates RGB images with their corresponding positive grasp annotation files.
-
-## Preliminary Results
-
-### Spatial Representation Experiments
-
-Initial experiments were conducted using Gemini 3.6 Flash on Cornell sample `pcd0100`, containing a remote control.
-
-The normalized contact-point approach produced an internally consistent grasp representation:
-
-- Grasp centre: (281.60, 306.24) pixels.
-- Contact separation: 39.68 pixels.
-- Gripper closing orientation: 0 degrees.
-- Centre consistency error: 0.00 pixels.
-
-Preliminary observations motivated further investigation into structured spatial representations and deterministic geometric reconstruction.
-
-### Cumulative Prompting Experiments
-
-An initial controlled prompting experiment was conducted using Gemini 3.6 Flash on Cornell sample `pcd0401`, containing a spoon with six positive grasp annotations.
-
-| Prompt | Structural Status | Grasp Centre (px) | Latency (s) | Total Tokens |
-|---|---|---|---:|---:|
-| SP01 | Invalid | — | 33.61 | 2,331 |
-| SP02 | Valid | (452.5, 276.0) | 7.81 | 2,044 |
-| SP03 | Valid | (431.5, 278.0) | 10.30 | 2,410 |
-| SP04 | Valid | (271.0, 278.5) | 11.61 | 2,991 |
-
-Experiment summary:
-
-| Metric | Result |
+| Directory label | Images |
 |---|---:|
-| Images evaluated | 1 |
-| Prompt configurations | 4 |
-| Total inference trials | 4 |
-| Structurally valid predictions | 3 |
-| Structural validity rate | 75.0% |
-| Mean inference latency | 15.83 s |
-| Median inference latency | 10.95 s |
-| Total batch execution time | 63.36 s |
-| Total tokens | 9,776 |
-| Mean tokens per inference | 2,444 |
+| cup | 12 |
+| mango | 20 |
+| scissor | 8 |
+| spatula | 7 |
+| Total | 47 |
 
-Qualitative observations:
-
-- SP01 generated coordinates outside the original image boundaries.
-- SP02 produced a geometrically valid grasp rectangle with poor object localization.
-- SP03 produced a geometrically valid grasp near the spoon bowl but outside the annotated grasp regions.
-- SP04 localized the spoon handle and partially overlapped a positive ground-truth grasp annotation.
-
-These observations demonstrate the importance of distinguishing structural output validity from geometric grasp accuracy.
-
-The results represent individual inference trials and do not establish statistically significant differences between prompting strategies.
-
-## Grasp Visualization
-
-### Preliminary Contact-Point Reconstruction
-
-![Reconstructed grasp prediction](docs/images/pcd0100_grasp.png)
-
-### Controlled Prompting Comparison
-
-![Cumulative prompting comparison](docs/images/pcd0401_prompt_comparison.png)
-
-The visualization framework supports:
-
-- Original predicted grasp rectangles.
-- Reconstructed grasp rectangles.
-- Grasp centres and closing axes.
-- Positive ground-truth grasp annotations.
-- Side-by-side prompting comparisons.
-- Invalid prediction diagnostics.
-- Inference latency and token metadata.
-
-Visualization conventions for the current experimental framework:
-
-| Colour | Representation |
-|---|---|
-| Blue | VLM-predicted grasp rectangle |
-| Green (dashed) | Ground-truth grasp rectangles |
-| Red | Predicted grasp centre |
-| Orange (dashed) | Gripper closing axis |
-
-Comparison figures are generated automatically from saved experimental records without requiring additional VLM inference.
+The directory labels are provisional: `pcd0401` appears spoon-like despite its spatula label. Audit labels before the full benchmark. The scissor label is rendered as “pair of scissors” in prompts. The pilot uses two images per category; the full subset is imbalanced, so report both pooled and category-level results.
 
 ## Evaluation
 
-The proposed quantitative evaluation framework will utilize:
+A grasp matches if continuous polygon IoU is strictly greater than 0.25 and angular error is at most 30 degrees against the **same** positive annotation. Orientation is periodic over 180 degrees. Cornell orientation is derived from its first edge; predicted closing orientation is derived from opposing jaw midpoints. Continuous polygon IoU differs from rasterized implementations.
 
-| Metric | Purpose | Status |
-|---|---|---|
-| Structural validity | Evaluate spatial and geometric output validity | Implemented |
-| Inference latency | Measure model response time | Implemented |
-| End-to-end latency | Measure prediction pipeline execution time | Implemented |
-| Token consumption | Measure model token usage | Implemented |
-| Centre consistency error | Evaluate internal contact-point consistency | Implemented for P4 |
-| Intersection over Union (IoU) | Measure spatial overlap with ground truth | Planned |
-| Angular error | Measure grasp orientation agreement | Geometry utility implemented |
-| Grasp detection accuracy | Measure benchmark grasp success rate | Planned |
-| Prediction consistency | Evaluate variation across repeated trials | Planned |
-
-The proposed grasp detection criterion requires a prediction to satisfy both:
-
-- Intersection over Union greater than 0.25.
-- Angular error less than 30 degrees.
-
-Both conditions must be satisfied against the same positive ground-truth grasp annotation.
-
-The framework distinguishes between structural prediction validity, benchmark grasp accuracy, and physical robotic grasp success.
-
-Physical grasp stability cannot be established solely from RGB imagery or two-dimensional geometric agreement.
-
-## Technology Stack
-
-| Technology | Application |
+| Metric | Definition |
 |---|---|
-| Python | Core implementation and experimental automation |
-| Google Gen AI SDK | Multimodal model inference |
-| Gemini | Semantic reasoning and spatial localization |
-| NumPy | Numerical computation |
-| OpenCV | Image processing and preliminary visualization |
-| Matplotlib | Grasp visualization and experimental comparison |
-| Pillow | RGB image loading and processing |
-| JSON / JSONL | Configuration and structured experimental logging |
-| CSV | Experimental data analysis |
-| Cornell Grasping Dataset | Ground-truth benchmarking |
+| Structural validity | Valid grasps / returned grasps |
+| Valid yield | Valid grasps / requested grasps |
+| Count compliance | Fraction of responses returning the requested count |
+| Grasp precision | Matched grasps / valid grasps |
+| Successful yield | Matched grasps / requested grasps |
+| Image success | At least one matched grasp per evaluated request |
+| Top-1 success | First returned grasp matches |
+| Annotation coverage | Distinct matched positive annotations / available positive annotations |
+| Mean best IoU | Mean maximum IoU over valid predictions |
+| Angular error | Error against the highest-IoU annotation, not necessarily the successful match |
+| Diversity | Unique/duplicate counts and pairwise geometric differences |
+| Efficiency | Successful-call latency, end-to-end time and reported tokens |
 
-## Getting Started
+Duplicate detection uses provisional thresholds of 5 pixels centre distance, 5 degrees orientation difference and 10% relative width/height difference. Greedy grouping is order-dependent. Undefined ratios are not treated as zero. Positive annotations are not exhaustive; benchmark agreement does not demonstrate physical grasp stability.
 
-### Environment Setup
+## Pilot results (December 2026 – January 2027)
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
+Run `20261228T150959Z_94ede557`: Gemini `gemini-3.6-flash`, eight images, four prompts, one requested grasp, one trial per combination, seed 42. All 32 tasks completed across resumed sessions. Latest task records were selected by image ID, prompt ID and trial; 16 historical infrastructure failures were excluded from accuracy calculations.
 
-pip install google-genai python-dotenv pillow numpy opencv-python matplotlib
-```
+| Prompt | Valid / 8 | Matched / 8 | Accuracy | Mean best IoU | Mean latency (s) | Mean tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| SP01 | 6 | 3 | 37.5% | 0.324 | 63.10 | 2509 |
+| SP02 | 6 | 2 | 25.0% | 0.273 | 75.66 | 2342 |
+| SP03 | 5 | 2 | 25.0% | 0.342 | 49.85 | 2552 |
+| SP04 | 7 | 2 | 25.0% | 0.293 | 44.59 | 2370 |
 
-### API Configuration
+Overall: 24/32 structurally valid (75%), 9/32 matched (28.125%), 9/24 valid grasps matched (37.5% precision), 32/32 count compliant, 78,191 observed tokens.
 
-Create a `.env` file in the project root:
+| Object label | Valid / 8 | Matched / 8 |
+|---|---:|---:|
+| cup | 8 | 3 |
+| mango | 7 | 4 |
+| scissor | 4 | 0 |
+| spatula | 5 | 2 |
 
-```env
-GEMINI_API_KEY=your_api_key
-GEMINI_MODEL=gemini-3.6-flash
-```
+Seven of eight invalid predictions had out-of-bounds y coordinates; one failed perpendicularity validation. Qualitative examples also show off-object localization, orientation disagreement and annotated-region mismatch. A possible normalized-coordinate interpretation is an exploratory hypothesis, not an established cause or a correction to the pilot.
 
-### Dataset Configuration
+The basic prompt achieved one more match than each other prompt. This small, single-trial pilot does not establish superiority. Some images were used during development; latency is confounded by changing API demand and generation defaults were not explicitly pinned. Historical failures and wrapper retries are not equivalent to total API calls.
 
-Place the Cornell Grasping Dataset under:
+### Historical development results
+
+The earlier spoon-specific four-prompt experiment on `pcd0401` produced 3/4 structurally valid predictions, mean latency 15.83 s and 9,776 tokens. The earlier contact-point experiment on `pcd0100` produced centre (281.60, 306.24), contact separation 39.68 px and centre consistency error 0 px. These are development observations, not benchmark accuracy estimates.
+
+![Historical contact-point reconstruction](docs/images/pcd0100_grasp.png)
+
+![Historical spoon prompt comparison](docs/images/pcd0401_prompt_comparison.png)
+
+## Repository layout
 
 ```text
-data/cornell/
+src/                 Dataset, prompts, parsing, geometry, evaluation,
+                     diversity, logging, resumption and visualization
+src/models/          VLM adapters
+experiments/         Experiment and visualization commands
+configs/             Prompt matrix
+prompts/             Output templates
+tests/               Component and integration checks
+docs/                Research notes and comparison figures
+data/                Local datasets (not committed)
+results/             Local experimental records (not committed)
 ```
 
-### Run a Preliminary Experiment
+## Getting started
+
+From the repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install google-genai python-dotenv pillow numpy opencv-python matplotlib shapely
+```
+
+Create a local `.env` containing `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.6-flash`. Never commit credentials. Place curated Cornell samples in `data/curated/<object>/` and original data in `data/cornell/`.
+
+### Run the balanced pilot configuration
 
 ```bash
 python -m experiments.run_experiment \
-    --model gemini-3.6-flash \
-    --dataset data/cornell/04 \
-    --image-ids pcd0401 \
-    --prompts SP01 SP02 SP03 SP04 \
-    --trials 1 \
-    --seed 42
+  --model gemini-3.6-flash --dataset data/curated --dataset-type curated \
+  --samples-per-object 2 --prompts SP01 SP02 SP03 SP04 \
+  --grasp-count 1 --trials 1 --seed 42 --results-dir results/pilot
 ```
 
-### Run a Sampled Experiment
+The seed controls sampling and execution order, not deterministic model responses. The full 47-image single-grasp benchmark uses `--samples 47` instead of `--samples-per-object 2` (188 requests). Obtain approval for live runs and quota usage first.
+
+### Resume an experiment
 
 ```bash
-python -m experiments.run_experiment \
-    --model gemini-3.6-flash \
-    --dataset data/cornell/04 \
-    --prompts SP01 SP02 SP03 SP04 \
-    --samples 10 \
-    --trials 1 \
-    --seed 42
+python -m experiments.run_experiment --resume results/pilot/20261228T150959Z_94ede557
 ```
 
-The sampling seed controls dataset selection and experiment execution order. It does not guarantee deterministic VLM responses.
+Resumption preserves completed responses, including invalid predictions, and retries infrastructure failures. The Gemini adapter spaces requests and uses bounded retries. Keep prompt templates, data and evaluation settings unchanged when resuming; automatic compatibility checks are not established.
 
-### Visualize Experimental Results
+### Visualize saved predictions
 
 ```bash
 python -m experiments.visualize_run \
-    --run-dir results/<run_id> \
-    --columns 2
+  --run-dir results/pilot/20261228T150959Z_94ede557 \
+  --columns 2 --show-metrics --show-invalid
 ```
 
-### Visualize Selected Prompting Strategies
+Blue rectangles represent predictions, dashed green rectangles positive annotations, red dots centres and dashed orange lines closing axes; duplicate styling distinguishes repeated grasps. Historical attempts may appear until visualization deduplication is applied. Structural status must not be confused with benchmark success. Detailed accuracy overlays are a pending improvement.
+
+### Results and offline checks
+
+Each run contains `config.json`, `predictions.jsonl`, `predictions.csv`, `summary.json` and optional `visualizations/`. JSONL preserves raw responses and per-annotation comparisons under `accuracy.grasps[].evaluation.comparisons`. CSV retains recorded attempts; deduplicate before task-level analysis. Summaries use latest task outcomes. Wrapper retries are not individually represented as trial records.
+
+Run targeted offline checks, for example:
 
 ```bash
-python -m experiments.visualize_run \
-    --run-dir results/<run_id> \
-    --prompts SP02 SP03 SP04 \
-    --columns 3
+python -m unittest tests.test_object_prompts tests.test_multi_grasp_prediction
+python -m unittest tests.test_evaluation
 ```
 
-### Run Tests
+Verify module names against the checkout. Avoid unrestricted test discovery: historical scripts may call live Gemini. Use synthetic fixtures or saved records for verification.
 
-The framework utilizes independent component and integration tests to validate functionality before conducting live inference experiments.
+## Next research steps
 
-```bash
-python test_geometry.py
-python test_prediction.py
-python test_corner_prediction.py
-python test_prompt_matrix.py
-python test_logger.py
-python test_logger_metadata.py
-python test_experiment_runner.py
-python test_matrix_integration.py
-python test_annotations.py
-python test_visualization.py
-python test_visualize_run.py
-```
+1. Audit curated object labels and annotation conventions.
+2. Inspect per-annotation comparisons and conduct a separate offline normalized-coordinate investigation.
+3. Finalize prompt configurations and evaluation protocol with the supervisor.
+4. Conduct the full single-grasp benchmark, then investigate repetitions, multiple grasps and cross-model comparisons as resources permit.
 
-These tests validate geometric reconstruction, prediction parsing, prompt generation, experiment orchestration, metadata logging, annotation loading, and visualization without requiring additional API inference.
+## Research affiliation
 
-## Research Affiliation
+Manufacturing and Intelligent Systems (MIS) Lab · School of Engineering · University of Guelph
 
-**Manufacturing and Intelligent Systems (MIS) Lab**
-
-School of Engineering, University of Guelph
-
-Research supervised by Dr. Sheng Yang.
-
-## Project Status
-
-This repository is under active development as part of ongoing undergraduate research in language-guided robotic manipulation, vision-language models, and intelligent manufacturing.
-
-The current research phase focuses on controlled prompt engineering experiments, reproducible VLM evaluation, and the development of a quantitative grasp benchmarking framework.
+Supervisor: Dr. Sheng Yang
